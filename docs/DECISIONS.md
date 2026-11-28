@@ -591,7 +591,8 @@ screens simple (two rows). The split's on/off is "path B off" (so a stomp or
 a footswitch can drop the second amp); the merge has a level and pan per
 path and is never off. Paths are lined up with the latency the blocks report
 when the patch is prepared (a plugin that changes its latency later is lined
-up at the next rebuild), up to 8192 samples (≈170 ms at 48 kHz); more is a
+up at the next rebuild), up to 8192 samples (≈170 ms at 48 kHz; 32768 since
+0069's R0); more is a
 pre-show warning. Capturing a live chain finds each block's saved settings by
 its id, whichever path it is on, so moving a block between paths keeps them.
 
@@ -1292,8 +1293,17 @@ today's `eq` is unchanged. Natural phase is R1 and still plays Zero latency.
   Medium, 8 bands, stereo 0.42 % · 1.9 % (target 3 %); with 2 dynamic 1.19 % ·
   2.6 %; Low 0.27 %, High 1.01 %, L/R + M/S 0.73 %; one Spectral band over
   the same band static: Sub-bands +0.41 %, FFT +1.15 % (target 2 %).
-- **Limit:** at 176.4 / 192 kHz, High one stage is 8448 samples, past the
-  Chain's 8192-sample alignment limit: a split shows "alignment limited".
+- **Alignment limit raised** (R0, Adrian, 28 Nov: "raise the limit"): at
+  176.4 / 192 kHz, High is 8448 samples per stage, 16 896 with both, past the
+  Chain's old 8192-sample limit. `Chain::maxAlignmentSamples` (and
+  `LinkBus::maxDelaySamples` with it) is now **32768** (≈170 ms at 192 kHz),
+  so every Studio EQ setting lines up at every rate, with room for other
+  latent blocks; more still shows "alignment limited". Memory: the two
+  alignment lines of a chain with a split, sized in `prepare`, are 512 KiB
+  (were 128 KiB); a linked gate's decision line 160 KiB (was 40 KiB).
+  `FadingDelay::reset()` is now constant time (reads further back than what
+  was written since read silence), so a sleeping path B doesn't clear
+  256 KiB in the callback.
 - **Threads:** every new processing function runs on the audio thread, sized
   in `prepare` for High, both stages, stereo, 24 bands, 16 sub-bands each and
   the FFT detectors (no allocation, no locks); the kernel design is plain
