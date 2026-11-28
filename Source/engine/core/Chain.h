@@ -74,7 +74,7 @@ public:
     int getPathLatencyDifference() const noexcept { return latencyB.load (std::memory_order_relaxed) - latencyA.load (std::memory_order_relaxed); }
     bool isAlignmentLimited() const noexcept      { return alignmentLimited.load (std::memory_order_relaxed); }
 
-    static constexpr int maxAlignmentSamples = 8192;
+    static constexpr int maxAlignmentSamples = 32768;
     static constexpr double pathBFadeSeconds = 0.02;
 
     /** When a path's latency changes while playing, the alignment delay moves

@@ -35,6 +35,24 @@ namespace
         setSlot (eq, slot, "Slope", (float) slopeIndex);
     }
 
+    /** Mono in, the same on both sides out (as a stereo plugin would make it):
+        what lets a split path carry Mid / Side bands. */
+    class MonoToStereo final : public Block
+    {
+    public:
+        MonoToStereo() : Block ("testStereo", "Stereo") {}
+        int getOutputChannels (int) const noexcept override { return 2; }
+
+    private:
+        void prepareBlock (const ProcessSpec&) override {}
+        void resetBlock() noexcept override {}
+        void processBlock (float* const* channels, int numChannels, int numSamples, const ProcessContext&) noexcept override
+        {
+            if (numChannels > 1)
+                std::copy (channels[0], channels[0] + numSamples, channels[1]);
+        }
+    };
+
     void start (Block& b, int maxBlock = 64)
     {
         b.prepare ({ sampleRate, maxBlock });
@@ -240,6 +258,69 @@ public:
                     ++peaks;
 
             expectEquals (peaks, 1, "one click");
+        }
+
+        beginTest ("R0: Linear High with both stages at 192 kHz lines up in a split (no \"alignment limited\")");
+        {
+            constexpr double rate = 192000.0;
+            auto chain = std::make_unique<Chain>();
+            chain->addBlock (std::make_unique<SplitBlock>());
+            chain->addBlock (std::make_unique<MonoToStereo>());
+            auto eq = std::make_unique<Eq>();
+            set (*eq, "phase", (float) Eq::Phase::linear);
+            set (*eq, "linearQuality", (float) Eq::LinearQuality::high);
+            band (*eq, 0, Eq::Shape::bell, 1000.0f, 0.5f);   // nearly flat: nearly a pure delay
+            band (*eq, 1, Eq::Shape::bell, 2000.0f, 0.5f);
+            setSlot (*eq, 1, "Place", (float) Eq::Place::mid);   // a Mid band: the M/S stage too
+            chain->addBlock (std::move (eq));
+            chain->addBlock (std::make_unique<MergeBlock>());
+            chain->prepare ({ rate, 64 });
+
+            const auto oneStage = Lp::latencyFor (Lp::Resolution::high, Lp::Stages::lr, rate);
+            expectEquals (oneStage, 8448, "one stage at 192 kHz");
+            expect (2 * oneStage <= Chain::maxAlignmentSamples);
+
+            // An impulse in the stereo pair: one click, at the EQ's latency.
+            std::vector<float> l (64), r (64), heard;
+            const int playBlocks = (2 * oneStage) / 64 + 40;
+            heard.reserve ((size_t) (playBlocks + 1) * 64);
+            const auto before = realtimeAllocationCount();
+
+            {
+                const rt::ScopedRealtimeSection realtime;
+
+                for (int block = 0; block < 100 + playBlocks; ++block)
+                {
+                    std::fill (l.begin(), l.end(), 0.0f);
+                    std::fill (r.begin(), r.end(), 0.0f);
+
+                    if (block == 100)
+                        l[0] = r[0] = 1.0f;
+
+                    float* ch[] = { l.data(), r.data() };
+                    chain->process (ch, 64);
+
+                    if (block >= 100)
+                        heard.insert (heard.end(), l.begin(), l.end());
+                }
+            }
+
+            expectEquals (realtimeAllocationCount() - before, 0, "no allocation");
+            // The M/S stage starts once the EQ hears stereo (its first callback).
+            expectEquals (chain->getPathLatencyDifference(), -2 * oneStage, "both stages");
+            expect (! chain->isAlignmentLimited());
+
+            int peaks = 0, at = -1;
+
+            for (int i = 0; i < (int) heard.size(); ++i)
+                if (std::abs (heard[(size_t) i]) > 0.1f)
+                {
+                    ++peaks;
+                    at = i;
+                }
+
+            expectEquals (peaks, 1, "one click");
+            expectEquals (at, 2 * oneStage, "both halves at the EQ's latency");
         }
 
         beginTest ("A dynamic band in Linear phase acts ahead of a transient (detected on the undelayed input)");

@@ -8,6 +8,7 @@
 #include "engine/blocks/SplitBlocks.h"
 #include "engine/core/Chain.h"
 #include "engine/core/Realtime.h"
+#include "engine/dsp/FadingDelay.h"
 
 namespace encore::test
 {
@@ -378,6 +379,60 @@ public:
             Stereo io;
             settle (*chain, io, 0.4f);
             expectWithinAbsoluteError (io.left.back(), 0.2f, 1.0e-5f);
+        }
+
+        beginTest ("R0: the alignment limit is 32768 samples; more still shows \"alignment limited\"");
+        {
+            expectEquals (Chain::maxAlignmentSamples, 32768);
+            auto most = makeSplit (list (std::make_unique<TestGainBlock> (1.0f, Chain::maxAlignmentSamples)), {});
+            expect (! most->isAlignmentLimited());
+            expectEquals (most->getPathLatencyDifference(), -Chain::maxAlignmentSamples);
+            auto over = makeSplit (list (std::make_unique<TestGainBlock> (1.0f, Chain::maxAlignmentSamples + 1)), {});
+            expect (over->isAlignmentLimited());
+        }
+
+        beginTest ("R0: a delay line's reset is silence at once, in constant time (a sleeping path B)");
+        {
+            dsp::FadingDelay delay;
+            delay.prepare (Chain::maxAlignmentSamples, sampleRate);
+            delay.setDelayNow (100);
+            std::vector<float> x (64, 1.0f);
+            float* ch[] = { x.data() };
+
+            for (int i = 0; i < 10; ++i)
+            {
+                std::fill (x.begin(), x.end(), 1.0f);
+                delay.process (ch, 1, 64);
+            }
+
+            expectWithinAbsoluteError (x[63], 1.0f, 1.0e-6f, "the ones come through after 100 samples");
+
+            {
+                const rt::ScopedRealtimeSection realtime;
+                const auto before = realtimeAllocationCount();
+                delay.reset();
+                expectEquals (realtimeAllocationCount() - before, 0);
+            }
+
+            // Longer than before, and back to 100: nothing from before the reset.
+            delay.setDelayNow (5000);
+            std::vector<float> heard;
+
+            for (int i = 0; i < 80; ++i)
+            {
+                std::fill (x.begin(), x.end(), i < 2 ? 0.5f : 0.0f);
+                delay.process (ch, 1, 64);
+                heard.insert (heard.end(), x.begin(), x.end());
+            }
+
+            float before5000 = 0.0f, at5000 = 0.0f;
+
+            for (int i = 0; i < 5000; ++i)
+                before5000 = juce::jmax (before5000, std::abs (heard[(size_t) i]));
+
+            at5000 = heard[5000];
+            expectEquals (before5000, 0.0f, "silence, not the old ones");
+            expectWithinAbsoluteError (at5000, 0.5f, 1.0e-6f, "the new signal at its delay");
         }
 
         beginTest ("Never allocates while playing, switching path B and moving the merge");

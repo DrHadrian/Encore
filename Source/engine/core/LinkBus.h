@@ -24,7 +24,7 @@ struct LinkBus
 {
     /** Decisions delayed further than this (latency between leader and
         follower) are clamped, as Chain::maxAlignmentSamples. */
-    static constexpr int maxDelaySamples = 8192;
+    static constexpr int maxDelaySamples = 32768;
 
     std::vector<float> level;          // the leader's detected level, per sample (linear)
     std::vector<std::uint8_t> open;    // 1 while the leader is open
