@@ -61,12 +61,13 @@ public:
 
     bool isFading() const noexcept         { return fadePosition < fadeSamples; }
 
-    /** Clears the history and finishes any fade at the target time. */
+    /** Clears the history and finishes any fade at the target time. In
+        constant time, whatever the size (the chain's alignment line is 32768
+        samples, R0): the old samples stay in the line but are never read,
+        since a read further back than what was written since reads silence. */
     void reset() noexcept
     {
-        for (auto& line : lines)
-            std::fill (line.begin(), line.end(), 0.0f);
-
+        filled = 0;
         writeIndex = 0;
         current = target;
         fadePosition = fadeSamples;
@@ -107,12 +108,17 @@ public:
                 ++fadePosition;
             }
 
+            filled = filled < size ? filled + 1 : size;
+            const auto newValid = current < filled;
+            const auto oldValid = from < filled;
+
             for (int ch = 0; ch < numChannels; ++ch)
             {
                 auto* line = lines[(size_t) ch].data();
                 line[writeIndex] = channels[ch][i];
-                const auto newer = line[newRead];
-                channels[ch][i] = g >= 1.0f ? newer : line[oldRead] + (newer - line[oldRead]) * g;
+                const auto newer = newValid ? line[newRead] : 0.0f;
+                const auto older = oldValid ? line[oldRead] : 0.0f;
+                channels[ch][i] = g >= 1.0f ? newer : older + (newer - older) * g;
             }
 
             writeIndex = writeIndex + 1 < size ? writeIndex + 1 : 0;
@@ -129,12 +135,14 @@ private:
             for (int ch = 0; ch < numChannels; ++ch)
                 lines[(size_t) ch][(size_t) writeIndex] = channels[ch][i];
 
+            filled = filled < size ? filled + 1 : size;
             writeIndex = writeIndex + 1 < size ? writeIndex + 1 : 0;
         }
     }
 
     std::array<std::vector<float>, maxChannels> lines;
     int maxDelay = 0, size = 0, writeIndex = 0;
+    int filled = 0;                        // samples written since reset (up to size): older reads are silence
     int current = 0, target = 0, from = 0;
     int fadeSamples = 1, fadePosition = 1;
 };
