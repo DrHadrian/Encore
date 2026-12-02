@@ -1292,8 +1292,16 @@ today's `eq` is unchanged. Natural phase is R1 and still plays Zero latency.
   Medium, 8 bands, stereo 0.42 % · 1.9 % (target 3 %); with 2 dynamic 1.19 % ·
   2.6 %; Low 0.27 %, High 1.01 %, L/R + M/S 0.73 %; one Spectral band over
   the same band static: Sub-bands +0.41 %, FFT +1.15 % (target 2 %).
-- **Limit:** at 176.4 / 192 kHz, High one stage is 8448 samples, past the
-  Chain's 8192-sample alignment limit: a split shows "alignment limited".
+- **Alignment limit raised** (R0, Adrian, 3 Dec: "raise the limit"): at
+  176.4 / 192 kHz High is 8448 samples a stage, 16 896 with both, past the
+  Chain's old 8192-sample limit. `Chain::maxAlignmentSamples` (and
+  `LinkBus::maxDelaySamples` with it) is now **32768** (683 ms at 48 kHz,
+  170 ms at 192 kHz), so every Studio EQ setting lines up at every rate with
+  room for other latent blocks. Memory: a split's two delay lines are 512 KiB
+  (was 128 KiB), a linked gate follower about 160 KiB (was 40 KiB), sized in
+  `prepare` as before. Path B going to sleep clears its line once on the
+  audio thread (about 6 µs measured, bounded). The pre-show check now states
+  the limit in ms at the running rate.
 - **Threads:** every new processing function runs on the audio thread, sized
   in `prepare` for High, both stages, stereo, 24 bands, 16 sub-bands each and
   the FFT detectors (no allocation, no locks); the kernel design is plain
