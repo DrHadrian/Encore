@@ -3,6 +3,8 @@
 
 #include "session/PreShowCheck.h"
 
+#include "engine/core/Chain.h"
+
 #include <algorithm>
 #include <map>
 
@@ -278,7 +280,9 @@ namespace
 
         for (auto& name : f.unalignedPatches)
             issue (Status::warning, quoted (name) + ": the paths can't be lined up",
-                   "Path A and path B differ by more than a plugin's latency Encore can make up (170 ms): they may sound out of time.",
+                   "Path A and path B differ by more than the latency Encore can make up ("
+                       + juce::String (juce::roundToInt (1000.0 * Chain::maxAlignmentSamples / (f.sampleRate > 0.0 ? f.sampleRate : 48000.0)))
+                       + " ms): they may sound out of time.",
                    Fix::none);
 
         // All good, and more than the defaults: say so.
