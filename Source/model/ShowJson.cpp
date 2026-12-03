@@ -105,6 +105,9 @@ namespace
         if (b.ampPreset.isNotEmpty())
             set (o, "ampPreset", b.ampPreset);
 
+        if (b.preset.isNotEmpty())
+            set (o, "preset", b.preset);
+
         if (b.type == pluginBlockType || ! b.plugin.isEmpty())
         {
             auto plugin = object();
@@ -156,6 +159,9 @@ namespace
 
             set (compare, "playing", juce::String (b.compare.bPlaying ? "B" : "A"));
             set (compare, "other", other);
+
+            if (b.compare.otherPreset.isNotEmpty())
+                set (compare, "otherPreset", b.compare.otherPreset);
             set (o, "compare", compare);
         }
 
@@ -206,7 +212,14 @@ namespace
                     b.compare.other[p.name.toString()] = (float) (double) p.value;
 
             b.compare.bPlaying = str (compare, "playing") == "B" && b.compare.isUsed();
+
+            if (b.compare.isUsed())
+                b.compare.otherPreset = str (compare, "otherPreset");
         }
+
+        // The preset an FX Unit was picked from (U1); other blocks have none.
+        if (isNewModuleBlockType (b.type))
+            b.preset = str (o, "preset");
 
         return b;
     }
@@ -430,6 +443,31 @@ juce::String toJson (const ShowModel& show)
         set (root, "amps", amps);
     }
 
+    // The user presets the show's FX Units use (U1): type -> name -> values.
+    if (! show.presets.empty())
+    {
+        auto presets = object();
+
+        for (const auto& [type, byName] : show.presets)
+        {
+            auto named = object();
+
+            for (const auto& [name, values] : byName)
+            {
+                auto v = object();
+
+                for (const auto& [paramId, value] : values)
+                    set (v, juce::Identifier (paramId), value);
+
+                set (named, juce::Identifier (name), v);
+            }
+
+            set (presets, juce::Identifier (type), named);
+        }
+
+        set (root, "presets", presets);
+    }
+
     // Full precision, so values survive a save/load round trip exactly.
     return juce::JSON::toString (root, juce::JSON::FormatOptions{}.withSpacing (juce::JSON::Spacing::multiLine));
 }
@@ -491,6 +529,20 @@ std::optional<ShowModel> fromJson (const juce::String& text, juce::String& error
             show.amps.push_back (std::move (*amp));
     });
 
+    if (auto* presets = get (root, "presets").getDynamicObject())
+        for (const auto& type : presets->getProperties())
+            if (auto* byName = type.value.getDynamicObject())
+                for (const auto& named : byName->getProperties())
+                    if (auto* values = named.value.getDynamicObject())
+                    {
+                        auto& into = show.presets[type.name.toString()][named.name.toString()];
+
+                        for (const auto& v : values->getProperties())
+                            if (v.value.isDouble() || v.value.isInt() || v.value.isInt64())
+                                into[v.name.toString()] = (float) (double) v.value;
+                    }
+
+    show.prunePresets();   // a copy no block uses (a hand-edited file) isn't kept
     return show;
 }
 

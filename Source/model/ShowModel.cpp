@@ -5,6 +5,7 @@
 #include "model/Routing.h"
 
 #include <algorithm>
+#include <set>
 
 namespace encore
 {
@@ -283,6 +284,42 @@ const AmpPreset* ShowModel::findAmp (const juce::String& ampId) const
             return &a;
 
     return nullptr;
+}
+
+const std::map<juce::String, float>* ShowModel::findPreset (const juce::String& blockType, const juce::String& name) const
+{
+    if (const auto type = presets.find (blockType); type != presets.end())
+        if (const auto found = type->second.find (name); found != type->second.end())
+            return &found->second;
+
+    return nullptr;
+}
+
+void ShowModel::prunePresets()
+{
+    if (presets.empty())
+        return;
+
+    // Every "user:<name>" a block's set A or B was picked from, by block type.
+    std::map<juce::String, std::set<juce::String>> used;
+    const juce::String user ("user:");
+
+    forEachPatch ([&] (const PatchModel& p)
+    {
+        for (const auto& lane : p.lanes)
+            for (const auto& b : lane.blocks)
+                for (const auto* ref : { &b.preset, &b.compare.otherPreset })
+                    if (ref->startsWith (user))
+                        used[b.type].insert (ref->substring (user.length()));
+    });
+
+    for (auto type = presets.begin(); type != presets.end();)
+    {
+        for (auto preset = type->second.begin(); preset != type->second.end();)
+            preset = used[type->first].count (preset->first) > 0 ? std::next (preset) : type->second.erase (preset);
+
+        type = type->second.empty() ? presets.erase (type) : std::next (type);
+    }
 }
 
 bool ShowModel::usesAmps() const

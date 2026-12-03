@@ -259,6 +259,9 @@ target_sources(EncoreEngine PRIVATE
     Source/platform/SystemTuning.h
     Source/session/AmpLibrary.cpp
     Source/session/AmpLibrary.h
+    Source/session/PresetLibrary.cpp
+    Source/session/PresetLibrary.h
+    Source/session/ShowSessionPresets.cpp
     Source/session/OfflineRender.cpp
     Source/session/OfflineRender.h
     Source/session/PatchBuilder.cpp
@@ -672,6 +675,7 @@ if(ENCORE_BUILD_TESTS)
         Tests/UiSnapshot.h
         Tests/UiSnapshotTests.cpp
         Tests/PedalEqUiTests.cpp
+        Tests/FxPresetTests.cpp
         Tests/MenuWindowTests.cpp
         Tests/ScreenCapture.cpp
         Tests/ScreenCapture.h

@@ -135,6 +135,7 @@ public:
     const FileSlot* getFileSlot() const noexcept override { return &fileSlot; }
     void loadFileAsync (const juce::File& file, std::function<void (juce::String)> onDone) override;
     juce::File getLoadedFile() const override;
+    bool unloadFile() override { unloadCapture(); setRequestedFile ({}); return true; }
     juce::String getLoadedFileInfo() const override;
     void collectGarbage() override { captures.collectGarbage(); updateCaptureLatency(); }
 
