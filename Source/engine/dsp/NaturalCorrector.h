@@ -65,6 +65,8 @@ public:
     static constexpr double topHz = 20000.0;
 
     enum class Place { stereo, left, right, mid, side };   // as StudioEqBlock::Place
+
+    NaturalCorrector() : slots ((size_t) maxSlots) {}   // the slots' bands on the heap (about 800 KB)
     enum class Form { scalar, leftRight, midSide, matrix };
 
     struct Sizes
@@ -147,7 +149,7 @@ private:
     int taps = 0, firstTap = 0, numPartitions = 1, half = 257;
     int numChannels = 2, budget = 0;
 
-    std::array<SlotState, maxSlots> slots {};
+    std::vector<SlotState> slots;   // maxSlots, made once in the constructor, never resized
     std::vector<Complex> slotRatio, slotAnalog, slotDigital;   // maxSlots x half
     std::vector<Complex> unitCircle;
 
