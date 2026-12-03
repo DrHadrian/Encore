@@ -321,6 +321,57 @@ public:
             expectLessThan (worst, 1.0e-9);
         }
 
+        beginTest ("On the audio thread: a plain delay at once, the design faded in later in steps (no long callback)");
+        {
+            constexpr double rate = 48000.0;
+            const auto shelf = dsp::MatchedZBand::make (band (FilterShape::highShelf, 8000, 9, 0.7, 24), rate);
+            const auto bell = dsp::MatchedZBand::make (band (FilterShape::bell, 12000, -6, 1.0, 12), rate);
+            Corrector now, later;
+
+            for (auto* c : { &now, &later })
+            {
+                c->prepare (rate);
+                c->setNumChannels (2);
+                c->setSlot (0, &shelf, 1, Place::left);
+                c->setSlot (1, &bell, 1, Place::mid);
+            }
+
+            now.designNow();
+            const auto before = realtimeAllocationCount();
+            std::vector<float> l (64), r (64);
+            float* ch[] = { l.data(), r.data() };
+            int blocks = 0;
+            double delayError = 1.0, crossTalk = 1.0;
+
+            {
+                const rt::ScopedRealtimeSection realtime;
+                later.playDelayNow();
+                later.reset();
+                delayError = std::abs (later.kernelResponse (0, 0, 1.0) - std::polar (1.0, -1.0 * later.getLatency()));
+                crossTalk = std::abs (later.kernelResponse (0, 1, 1.0));
+                later.setBudgetPerBlock (2000);
+
+                for (; blocks < 400 && later.isDesigning(); ++blocks)
+                    later.process (ch, 2, 64);
+
+                for (int i = 0; i < 4; ++i)   // and the fade
+                    later.process (ch, 2, 64);
+            }
+
+            expectEquals (realtimeAllocationCount() - before, 0);
+            expectLessThan (delayError, 1.0e-6, "a plain delay first");
+            expectLessThan (crossTalk, 1.0e-9);
+            logMessage ("Left + Mid matrix at 2000 units a block: designed in " + juce::String (blocks) + " blocks of 64");
+            double worst = 0.0;
+
+            for (int row = 0; row < 2; ++row)
+                for (int col = 0; col < 2; ++col)
+                    for (double w = 0.01; w < pi; w += 0.05)
+                        worst = std::max (worst, std::abs (later.kernelResponse (row, col, w) - now.kernelResponse (row, col, w)));
+
+            expectLessThan (worst, 1.0e-9);
+        }
+
         beginTest ("Nothing to correct: a plain delay of the latency");
         {
             Corrector c;

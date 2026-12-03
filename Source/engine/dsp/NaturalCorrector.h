@@ -97,6 +97,11 @@ public:
         (before playing, or for tests). */
     void designNow() noexcept;
 
+    /** Plays a plain delay of the latency at once (the bands uncorrected) and
+        leaves the design pending, done in steps as process() runs: for the
+        audio thread, where a design at once would be a long callback. */
+    void playDelayNow() noexcept;
+
     /** Advances a pending design by `units` of work without playing (a path
         warming up); true once nothing is left to design. */
     bool advanceDesign (int units) noexcept;
@@ -126,6 +131,9 @@ private:
         Place place = Place::stereo;
         bool fresh = false;   // its bins are up to date
     };
+
+    struct KernelSet;
+    void fillHead (KernelSet& set) noexcept;
 
     struct KernelSet
     {

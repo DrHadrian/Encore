@@ -573,13 +573,7 @@ bool NaturalCorrector::stepDesign (int& units) noexcept
                         break;
                 }
 
-                for (int e = 0; e < 4; ++e)
-                    for (int u = 0; u < blockSize; ++u)
-                    {
-                        const auto t = blockSize - 1 - u;
-                        set.headReversed[(size_t) e][(size_t) u] = t < (int) set.taps[(size_t) e].size() ? (float) set.taps[(size_t) e][(size_t) t] : 0.0f;
-                    }
-
+                fillHead (set);
                 units -= 4 * taps;
                 phase = Phase::partitions;
                 phaseIndex = phaseBin = 0;
@@ -640,6 +634,47 @@ void NaturalCorrector::designNow() noexcept
 
     current = 1 - current;
     fadePosition = blockSize;
+}
+
+void NaturalCorrector::playDelayNow() noexcept
+{
+    // A plain delay of D in both channels (the IIR bands uncorrected, lined
+    // up), its partitions made at once (a few small transforms); the design
+    // stays pending and fades in when done, in steps at the block's budget.
+    auto& set = sets[(size_t) (1 - current)];
+    set.form = Form::scalar;
+    set.used = {};
+
+    for (auto& t : set.taps)
+        std::fill (t.begin(), t.end(), 0.0);
+
+    for (const int e : { 0, 3 })
+    {
+        set.used[(size_t) e] = true;
+        set.taps[(size_t) e][(size_t) sizes.latency] = 1.0;
+    }
+
+    fillHead (set);
+    phase = Phase::partitions;
+    phaseIndex = phaseBin = 0;
+    int units = 1 << 30;
+    stepDesign (units);
+    --designsDone;   // not a design
+
+    current = 1 - current;
+    fadePosition = blockSize;
+    job.size = 0;
+    pending = true;
+}
+
+void NaturalCorrector::fillHead (KernelSet& set) noexcept
+{
+    for (int e = 0; e < 4; ++e)
+        for (int u = 0; u < blockSize; ++u)
+        {
+            const auto t = blockSize - 1 - u;
+            set.headReversed[(size_t) e][(size_t) u] = t < (int) set.taps[(size_t) e].size() ? (float) set.taps[(size_t) e][(size_t) t] : 0.0f;
+        }
 }
 
 //==============================================================================
