@@ -7,6 +7,8 @@
 #include "engine/dsp/Crossfade.h"
 #include "engine/dsp/FilterBand.h"
 #include "engine/dsp/LinearPhaseFilter.h"
+#include "engine/dsp/MatchedZ.h"
+#include "engine/dsp/NaturalCorrector.h"
 #include "engine/dsp/Loudness.h"
 #include "engine/dsp/Oversampler.h"
 #include "engine/dsp/Saturation.h"
@@ -264,7 +266,7 @@ public:
     // phase Linear plays the bands through dsp::LinearPhaseFilter at
     // linearQuality's resolution instead of the IIR bands; dynamic bands go
     // in with their movement, detected on the undelayed input (so they act
-    // ahead of the sound by the latency). Natural plays Zero latency until R1.
+    // ahead of the sound by the latency).
     // A change of path (mode, resolution, or the Mid/Side stage coming or
     // going) warms the new path up on a copy of the input, then dips: the
     // old path out in 10 ms, the new one in over 10 ms (Adrian, 28 Nov: a
@@ -274,20 +276,38 @@ public:
 
     /** The mode playing (Linear only while the Linear path plays). Any thread. */
     bool isLinearPlaying() const noexcept   { return linearPlaying.load (std::memory_order_relaxed); }
+
+    //== Natural phase (EQ-PLAN §2.3; R1, decision 0070) ========================
+    // phase Natural plays the bands as matched-Z sections (dsp/MatchedZ: the
+    // analog prototype's poles and zeros, exact), then dsp::NaturalCorrector,
+    // a short FIR that corrects what is left, so the EQ follows the analog
+    // curves in magnitude and phase (within 0.1 dB and 5 degrees, 20 Hz -
+    // 20 kHz, at every rate; docs/research/natural-phase.md). The latency is
+    // fixed: 1 ms at every rate, whatever the bands do. Bands move, glide and
+    // act as in Zero latency (the IIR sections every 16 samples); the
+    // correction follows a design behind, crossfaded. Placement: one
+    // correction for every placement, at the same latency (no stages in
+    // series). FFT spectral bands stay a linear-phase stage after it, as in
+    // Zero latency. Changing to or from Natural is a path change (B5's dip).
+    static constexpr int correctorUnitsPerBlock = 8000;   // a design of 8 bands in about 7 blocks of 64 at 48 kHz (Proposed)
+
+    /** Natural phase plays now. Any thread. */
+    bool isNaturalPlaying() const noexcept  { return naturalPlaying.load (std::memory_order_relaxed); }
     bool isPathChanging() const noexcept    { return pathChanging.load (std::memory_order_relaxed); }
 
     //== When CPU is tight (EQ-PLAN §2.6, decision 12; B4) ======================
     // With "Make it lighter", while ProcessContext::cpuTight holds, the block
     // takes one step down per tight stretch, then waits 1 s to see whether
     // that was enough (Proposed), in this order: Spectral bands act as
-    // Dynamic; Linear phase becomes Zero latency; Quality becomes Live. Only a
+    // Dynamic; Linear phase becomes Zero latency; Natural phase becomes Zero
+    // latency (R1); Quality becomes Live. Only a
     // step that changes something now is taken (Adrian, 28 Nov: if none is
     // left, the block isn't marked lighter); it never switches the EQ off.
     // It stays lighter until Back to full (no automatic return mid-show), and
     // isn't saved: a new block starts at full. "Keep the sound" changes
     // nothing. Each step crossfades as its setting does and reports its latency.
     static constexpr double lighterWaitSeconds = 1.0;
-    enum LighterStep { spectralAsDynamic = 1, linearAsZeroLatency = 2, qualityLive = 4 };
+    enum LighterStep { spectralAsDynamic = 1, linearAsZeroLatency = 2, qualityLive = 4, naturalAsZeroLatency = 8 };
     static constexpr bool spectralBandsBuilt = true;
 
     /** The steps taken (LighterStep bits; 0 = at full), for U3's "Lighter: CPU
@@ -359,6 +379,11 @@ private:
         double fftThresholdDb = 0.0;                  // its threshold now (Auto: learned; +infinity before)
         bool moveChanged = false;                     // the movement changes within this buffer
 
+        // Natural phase (R1): the band's matched-Z image, kept for the settings it was made for.
+        dsp::MatchedZBand natural {};
+        dsp::FilterSettings naturalKey {};
+        bool naturalValid = false;
+
         bool valuesMoving() const noexcept { return freqRamp.isSmoothing() || qRamp.isSmoothing() || p.gain->isSmoothing(); }
         void snapValues() noexcept
         {
@@ -369,8 +394,22 @@ private:
     };
 
     /** The design of a slot at its parameters' current (ramped) values, its
-        dynamic movement added to its gain. Audio thread. */
+        dynamic movement added to its gain: Zero latency's (matched) design,
+        what the curve and Linear phase use. Audio thread. */
     dsp::FilterBandDesign designNow (const Slot& slot, double gainScale, double moveDb = 0.0) const noexcept;
+    dsp::FilterSettings settingsNow (const Slot& slot, double gainScale, double moveDb) const noexcept;
+
+    /** What the IIR bands play: designNow, or in Natural phase the matched-Z
+        image (kept in the slot for the correction). Audio thread. */
+    dsp::FilterBandDesign playDesign (Slot& slot, double gainScale, double moveDb) noexcept;
+    static const dsp::MatchedZBand& naturalOf (dsp::MatchedZBand& natural, dsp::FilterSettings& key, bool& valid,
+                                               const dsp::FilterSettings& settings, double rate) noexcept;
+
+    /** Natural phase: the correction kept in step with the bands (from the
+        bands' settings while the path warms up), and the IIR bands switched
+        between Zero latency's and Natural's designs. Audio thread. */
+    void syncCorrector (int numChannels) noexcept;
+    void setNaturalDesigns (bool natural) noexcept;
 
     /** Dynamics: the sidechain of every dynamic band through its detector,
         the movement per 16-sample chunk into `moves`. Audio thread. */
@@ -386,6 +425,9 @@ private:
         std::array<double, maxChannels> ms {};
         double frequency = 1000.0, q = 4.0, tiltDb = 0.0;
         double moveDb = 0.0, designedMoveDb = 0.0;
+        dsp::MatchedZBand natural {};                 // Natural phase (R1), as for a slot
+        dsp::FilterSettings naturalKey {};
+        bool naturalValid = false;
     };
 
     struct SubBands
@@ -411,6 +453,7 @@ private:
         return subMoves.data() + ((size_t) slot * maxSubBands + (size_t) subBand) * (size_t) maxChunks;
     }
     dsp::FilterBandDesign subBandDesign (const SubBand& sub, double moveDb, double gainScale) const noexcept;
+    dsp::FilterBandDesign playSubDesign (SubBand& sub, double moveDb, double gainScale) noexcept;   // Natural: matched-Z
     static bool isScaled (int shape) noexcept;
 
     /** Picks up on/off, in/out of use, Shape and Slope. Audio thread. */
@@ -460,6 +503,7 @@ private:
         dsp::LinearPhaseFilter::Resolution resolution = dsp::LinearPhaseFilter::Resolution::medium;
         dsp::LinearPhaseFilter::Stages stages = dsp::LinearPhaseFilter::Stages::lr;
         bool spectralStage = false;   // Zero latency with FFT spectral bands: the IIR bands, then a linear-phase stage for them
+        bool natural = false;         // R1: the IIR bands as matched-Z sections, then the Natural phase correction
         bool operator== (const PathConfig&) const = default;
     };
 
@@ -549,6 +593,12 @@ private:
     juce::AudioBuffer<float> pathScratch;
     std::atomic<int> pathLatency { 0 };
     std::atomic<bool> linearPlaying { false }, pathChanging { false };
+
+    // Natural phase (R1), audio thread; sized in prepare.
+    dsp::NaturalCorrector corrector;
+    bool naturalDesigns = false;                   // the IIR bands play matched-Z designs
+    int correctorWarmUnits = 8000;                 // design work per block of 64 (and per buffer while warming up)
+    std::atomic<bool> naturalPlaying { false };
 
     // When CPU is tight: written on the audio thread; Back to full is a request.
     std::atomic<int> lighterSteps { 0 };
