@@ -225,6 +225,16 @@ At 3 ms the design is about 7× the work (Levinson grows as K²), so moving band
 
 **The alternative:** 3 ms with no exception. That costs 2 ms more latency and about 7× the design work while bands move.
 
+## Decision (3 Dec 2026)
+
+Adrian left the choice to Claude: "whatever is technically best, but more importantly best as a guitarist without losing the precision of the EQ". **Chosen: approach C at 1 ms** (✅ Claude). The reasons:
+
+- **Latency is what a player feels.** 1 ms instead of 3 ms is 2 ms less between pick and ear, about 70 cm of distance from the amp, on top of the interface's own buffer. At 1 ms, Natural phase is close enough to Zero latency to leave on while playing.
+- **No precision is lost where a guitar lives.** In the guitar's range the error is about 0.01 dB and 0.1°, the same at 1 and 3 ms. The only setting that misses the bar at 1 ms is a 96 dB/oct band pass set near 18 kHz with Q 10, by 0.22 dB, deep in its skirt: not a setting a guitar rig uses, and not audible.
+- **Moving bands stay cheap.** Expression sweeps and dynamic bands are how guitarists use an EQ live. Two moving bands cost 1.80 % at 1 ms against 3.64 % at 3 ms.
+
+**A refinement for R1b to try:** an FIR with D taps before its peak and 2D after (longer after the peak, which doesn't add latency). In the Python model this brings 48 kHz to zero exceptions, and leaves 44.1 kHz with one 0.11 dB miss (72 dB/oct band pass near 18 kHz). It costs about 1.5× the taps. R1b takes it if the benchmark stays within target.
+
 ## 5. What R1b would build, step by step
 
 1. **`dsp/MatchedZ`**: the analog prototypes as sections (shared with the tests' reference), the matched-Z designs, and R root by root, with per-bin evaluation from a precomputed unit circle. Tests: R × digital = analog, and stability at every setting.
