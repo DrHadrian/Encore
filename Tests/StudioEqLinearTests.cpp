@@ -75,6 +75,23 @@ namespace
         return juce::Decibels::gainToDecibels (rms (y, from, to), -300.0f) - juce::Decibels::gainToDecibels (rms (x, from, to), -300.0f);
     }
 
+    /** Makes the chain stereo before a split (the M/S stage needs two channels). */
+    class StereoBlock final : public Block
+    {
+    public:
+        StereoBlock() : Block ("testStereo", "Stereo") {}
+        int getOutputChannels (int) const noexcept override { return 2; }
+
+    private:
+        void prepareBlock (const ProcessSpec&) override {}
+        void resetBlock() noexcept override {}
+        void processBlock (float* const* ch, int numChannels, int n, const ProcessContext&) noexcept override
+        {
+            if (numChannels > 1)
+                std::copy (ch[0], ch[0] + n, ch[1]);
+        }
+    };
+
     /** Plays silence until the path is steady. */
     void settle (Eq& eq)
     {
@@ -240,6 +257,70 @@ public:
                     ++peaks;
 
             expectEquals (peaks, 1, "one click");
+        }
+
+        beginTest ("R0: at 192 kHz, Linear High with both stages (16 896 samples) lines up");
+        {
+            constexpr double highRate = 192000.0;
+            auto chain = std::make_unique<Chain>();
+            chain->addBlock (std::make_unique<StereoBlock>());
+            chain->addBlock (std::make_unique<SplitBlock>());
+            auto eq = std::make_unique<Eq>();
+            auto* eqPtr = eq.get();
+            set (*eq, "phase", (float) Eq::Phase::linear);
+            set (*eq, "linearQuality", (float) Eq::LinearQuality::high);
+            band (*eq, 0, Eq::Shape::bell, 1000.0f, 3.0f);   // Stereo: the L/R stage
+            band (*eq, 1, Eq::Shape::bell, 3000.0f, -3.0f);
+            setSlot (*eq, 1, "Place", (float) Eq::Place::mid);   // Mid: the M/S stage too
+            chain->addBlock (std::move (eq));
+            chain->addBlock (std::make_unique<MergeBlock>());
+            chain->prepare ({ highRate, 64 });
+
+            std::vector<float> l (64), r (64);
+            float* ch[] = { l.data(), r.data() };
+            auto run = [&] (int blocks)
+            {
+                for (int block = 0; block < blocks; ++block)
+                {
+                    std::fill (l.begin(), l.end(), 0.0f);
+                    std::fill (r.begin(), r.end(), 0.0f);
+                    chain->process (ch, 64);
+                }
+            };
+
+            for (int i = 0; i < 4000 && eqPtr->isPathChanging(); ++i)
+                run (1);
+
+            run (100);
+            expectEquals (eqPtr->getLatencySamples(), 2 * 8448, "both stages at High, 192 kHz");
+            expectEquals (chain->getPathLatencyDifference(), -2 * 8448);
+            expect (! chain->isAlignmentLimited(), "lined up, not limited");
+
+            // Lined up: an impulse through both paths peaks once, at the EQ's latency.
+            std::vector<float> heard;
+            heard.reserve (64 * 400);
+            const auto before = realtimeAllocationCount();
+
+            for (int block = 0; block < 400; ++block)
+            {
+                std::fill (l.begin(), l.end(), 0.0f);
+                std::fill (r.begin(), r.end(), 0.0f);
+
+                if (block == 0)
+                    l[0] = 1.0f;
+
+                {
+                    const rt::ScopedRealtimeSection realtime;
+                    chain->process (ch, 64);
+                }
+
+                heard.insert (heard.end(), l.begin(), l.end());
+            }
+
+            expectEquals (realtimeAllocationCount() - before, 0, "no allocation");
+            const auto peak = std::max_element (heard.begin(), heard.end(), [] (float a, float b) { return std::abs (a) < std::abs (b); });
+            expectEquals ((int) (peak - heard.begin()), 2 * 8448, "one click, at the EQ's latency");
+            expectGreaterThan ((double) std::abs (*peak), 0.8, "both paths add up there");
         }
 
         beginTest ("A dynamic band in Linear phase acts ahead of a transient (detected on the undelayed input)");

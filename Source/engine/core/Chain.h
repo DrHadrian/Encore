@@ -74,7 +74,13 @@ public:
     int getPathLatencyDifference() const noexcept { return latencyB.load (std::memory_order_relaxed) - latencyA.load (std::memory_order_relaxed); }
     bool isAlignmentLimited() const noexcept      { return alignmentLimited.load (std::memory_order_relaxed); }
 
-    static constexpr int maxAlignmentSamples = 8192;
+    /** The most two paths can differ and still be lined up (R0, 3 Dec 2026):
+        the Studio EQ's Linear phase at High with both stages is 16 896
+        samples at 192 kHz, so this leaves room for other latent blocks on the
+        same path (about 170 ms at 192 kHz). Each split's two delay lines are
+        sized for it in prepare: 2 lines x 2 channels x (32768 + 1) floats,
+        512 KiB per split. */
+    static constexpr int maxAlignmentSamples = 32768;
     static constexpr double pathBFadeSeconds = 0.02;
 
     /** When a path's latency changes while playing, the alignment delay moves
