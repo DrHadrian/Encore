@@ -98,6 +98,15 @@ class NaturalPhaseSpikeTests final : public juce::UnitTest
 public:
     NaturalPhaseSpikeTests() : juce::UnitTest ("Natural phase spike", "Encore") {}
 
+    // Debug builds are many times slower (and their timings mean nothing): a
+    // coarser accuracy grid, one rate, and no CPU runs, so the benchmark's
+    // ctest group stays within its time limit.
+   #if JUCE_DEBUG
+    static constexpr bool quick = true;
+   #else
+    static constexpr bool quick = false;
+   #endif
+
     void runTest() override
     {
         beginTest ("Matched-Z bands: analog / digital, root by root, is exact");
@@ -131,6 +140,9 @@ public:
             for (const auto latencyMs : { 1.0, 3.0 })
             for (const auto rate : { 44100.0, 48000.0, 96000.0 })
             {
+                if (quick && (rate != 48000.0 || latencyMs != 1.0))
+                    continue;
+
                 Errors all;
                 spike::Corrector corrector;
                 corrector.prepare (rate, latencyMs);
@@ -144,7 +156,7 @@ public:
                         if (shapes[s] == FilterShape::bell && slope != 12)
                             continue;
 
-                        for (double f = 20.0; f <= 18001.0; f *= 1.6)
+                        for (double f = 20.0; f <= 18001.0; f *= (quick ? 4.0 : 1.6))
                             for (const auto gain : { -18.0, -6.0, 6.0, 18.0 })
                                 for (const auto q : { 0.3, 0.7071, 2.0, 10.0 })
                                 {
@@ -259,6 +271,8 @@ public:
         }
 
         beginTest ("CPU (48 kHz, 64 samples): 8 bands, stereo; and with 2 bands moving");
+
+        if (! quick)
         {
             constexpr double rate = 48000.0;
             constexpr int buffer = 64, buffers = (int) (rate * 5.0) / buffer;
