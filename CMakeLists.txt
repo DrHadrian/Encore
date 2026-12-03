@@ -220,6 +220,8 @@ target_sources(EncoreEngine PRIVATE
     Source/engine/dsp/LinearPhaseFilter.h
     Source/engine/dsp/MatchedZ.cpp
     Source/engine/dsp/MatchedZ.h
+    Source/engine/dsp/NaturalCorrector.cpp
+    Source/engine/dsp/NaturalCorrector.h
     Source/engine/dsp/LookAhead.h
     Source/engine/dsp/OutputEq.h
     Source/engine/dsp/Oversampler.cpp
@@ -620,6 +622,7 @@ if(ENCORE_BUILD_TESTS)
         Tests/CpuTightTests.cpp
         Tests/LinearPhaseFilterTests.cpp
         Tests/MatchedZTests.cpp
+        Tests/NaturalCorrectorTests.cpp
         Tests/StudioEqLinearTests.cpp
         Tests/StudioEqSpectralTests.cpp
         Tests/NaturalPhaseSpikeTests.cpp
