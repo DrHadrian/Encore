@@ -2,7 +2,7 @@
 
 Stage R1a (`claude/PROMPT-BUILD-R1.md`; EQ-PLAN §2.3). This report measures the gap between today's Zero latency and the analog prototypes, tries three approaches to close it, and recommends one.
 
-The prototype is test-only: `Tests/spike/` (C++) and `Tools/NaturalPhaseSpike/` (the Python scripts behind the charts and tables). The Studio EQ is unchanged, and `phase` Natural still plays Zero latency.
+R1a's prototype was test-only (`Tests/spike/` in PR #32). R1b built approach C into the engine (`dsp/MatchedZ`, `dsp/NaturalCorrector`, the Studio EQ's Natural path; decision 0070) and removed the prototype. `Tools/NaturalPhaseSpike/` keeps the Python scripts behind the charts and tables.
 
 ## Summary
 
@@ -154,7 +154,7 @@ At 1 ms, without the 96 dB/oct band pass, the worst is 0.07 dB / 2.5°.
 - ±30 dB: the same worst cases as ±18 dB, because the band pass, which has no gain, is the limit.
 - 192 kHz: at 2–3 ms, 0.001 dB / 0.01°.
 - **Sets of 8 random bands**, random shapes, slopes, gains up to ±18 dB, Q 0.3–10, 120 sets per rate. At 1 ms: 0.022 dB / 0.14° (44.1 kHz) and 0.008 dB / 0.034° (48 kHz). At 3 ms: 0.004 dB / 0.019° and 0.010 dB / 0.047°.
-- **Played, not just designed** (C++, `NaturalPhaseSpikeTests`): an impulse through the matched-Z IIR and the corrector, in odd chunks of 37 samples, against the prototype for the benchmark's 8 bands: **0.001 dB / 0.01°**, the same as designed.
+- **Played, not just designed** (C++, R1a's `NaturalPhaseSpikeTests`): an impulse through the matched-Z IIR and the corrector, in odd chunks of 37 samples, against the prototype for the benchmark's 8 bands: **0.001 dB / 0.01°**, the same as designed.
 
 An example where the difference shows:
 

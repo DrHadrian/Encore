@@ -1,6 +1,6 @@
 # Natural phase spike (R1a): research scripts
 
-Research code for `docs/research/natural-phase.md`. It is not part of the app. The C++ prototype lives in `Tests/spike/`, and its checks and CPU numbers in `Tests/NaturalPhaseSpikeTests.cpp`.
+Research code for `docs/research/natural-phase.md`. It is not part of the app. R1a's C++ prototype became the engine's `dsp/MatchedZ` and `dsp/NaturalCorrector` in R1b; their checks are `Tests/MatchedZTests.cpp`, `Tests/NaturalCorrectorTests.cpp` and `Tests/StudioEqNaturalTests.cpp`.
 
 Python 3 with numpy, scipy and matplotlib. Run the scripts from this folder.
 

@@ -161,7 +161,8 @@ void NaturalCorrector::setNumChannels (int channels) noexcept
     }
 }
 
-void NaturalCorrector::setSlot (int index, const MatchedZBand* bands, int count, Place place) noexcept
+template <typename BandAt>
+void NaturalCorrector::setSlotFrom (int index, BandAt&& bandAt, int count, Place place) noexcept
 {
     if (index < 0 || index >= maxSlots)
         return;
@@ -171,18 +172,43 @@ void NaturalCorrector::setSlot (int index, const MatchedZBand* bands, int count,
     auto changed = count != slot.count || (count > 0 && place != slot.place);
 
     for (int i = 0; i < count && ! changed; ++i)
-        changed = ! sameDesign (slot.bands[(size_t) i].design, bands[i].design);
+        changed = ! sameDesign (slot.bands[(size_t) i].design, bandAt (i).design);
 
     if (! changed)
         return;
 
     for (int i = 0; i < count; ++i)
-        slot.bands[(size_t) i] = bands[i];
+        slot.bands[(size_t) i] = bandAt (i);
 
     slot.count = count;
     slot.place = place;
     slot.fresh = false;
     pending = true;
+}
+
+void NaturalCorrector::setSlot (int index, const MatchedZBand* bands, int count, Place place) noexcept
+{
+    setSlotFrom (index, [bands] (int i) -> const MatchedZBand& { return bands[i]; }, count, place);
+}
+
+void NaturalCorrector::setSlot (int index, const MatchedZBand* const* bands, int count, Place place) noexcept
+{
+    setSlotFrom (index, [bands] (int i) -> const MatchedZBand& { return *bands[i]; }, count, place);
+}
+
+bool NaturalCorrector::advanceDesign (int units) noexcept
+{
+    if (! isDesigning())
+        return true;
+
+    if (stepDesign (units))
+    {
+        // Nothing plays yet: the new kernels play from the start, no fade.
+        current = 1 - current;
+        fadePosition = blockSize;
+    }
+
+    return ! isDesigning();
 }
 
 int NaturalCorrector::unitsPerDesign() const noexcept

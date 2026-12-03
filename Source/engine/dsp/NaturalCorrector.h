@@ -89,10 +89,15 @@ public:
     /** A slot's bands (count 0: unused) and placement. Copies; marks a new
         design only when something changed. */
     void setSlot (int slot, const MatchedZBand* bands, int count, Place place) noexcept;
+    void setSlot (int slot, const MatchedZBand* const* bands, int count, Place place) noexcept;
 
     /** Designs the kernels now, all at once, and plays them with no fade
         (before playing, or for tests). */
     void designNow() noexcept;
+
+    /** Advances a pending design by `units` of work without playing (a path
+        warming up); true once nothing is left to design. */
+    bool advanceDesign (int units) noexcept;
 
     /** In place, 1 or 2 channels (as set). */
     void process (float* const* channels, int numChannels, int numSamples) noexcept;
@@ -133,6 +138,7 @@ private:
     enum class Phase { idle, slots, combine, transform, solve, finish, partitions };
 
     bool stepDesign (int& units) noexcept;
+    template <typename BandAt> void setSlotFrom (int slot, BandAt&& bandAt, int count, Place place) noexcept;
     void computeTails() noexcept;
     int numKernelsFor (Form form) const noexcept { return form == Form::scalar ? 1 : form == Form::matrix ? 4 : 2; }
 
