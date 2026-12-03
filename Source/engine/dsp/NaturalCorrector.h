@@ -157,9 +157,12 @@ private:
     int taps = 0, firstTap = 0, numPartitions = 1, half = 257;
     int numChannels = 2, budget = 0;
 
+    std::array<int, maxSlots> activeSlots {};   // the slots with bands, at the design's start
+    int numActive = 0;
     std::vector<SlotState> slots;   // maxSlots, made once in the constructor, never resized
     std::vector<Complex> slotRatio, slotAnalog, slotDigital;   // maxSlots x half
     std::vector<Complex> unitCircle;
+    std::vector<Complex> delays;   // e^(-jwD) per bin
 
     // Design.
     bool pending = false;

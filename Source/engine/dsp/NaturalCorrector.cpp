@@ -84,6 +84,11 @@ void NaturalCorrector::prepare (double rate, double tapsAfterFactor)
     slotAnalog.assign ((size_t) (maxSlots * half), Complex { 1.0, 0.0 });
     slotDigital.assign ((size_t) (maxSlots * half), Complex { 1.0, 0.0 });
     unitCircle.resize ((size_t) half);
+    delays.resize ((size_t) half);
+
+    for (int k = 0; k < half; ++k)
+        delays[(size_t) k] = std::polar (1.0, -2.0 * pi * k * sizes.latency / sizes.bins);
+
 
     for (int k = 0; k < half; ++k)
         unitCircle[(size_t) k] = std::polar (1.0, -2.0 * pi * (k == 0 ? 1.0e-3 : (double) k) / sizes.bins);
@@ -226,6 +231,31 @@ int NaturalCorrector::unitsPerDesign() const noexcept
 }
 
 //==============================================================================
+namespace
+{
+    /** sum of a[i] * b[k - 1 - i], i < k, in four running sums (a reduction
+        compilers won't reorder by themselves). */
+    double reversedDot (const double* a, const double* b, int k) noexcept
+    {
+        double s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0;
+        const auto* bk = b + k - 1;
+        int i = 0;
+
+        for (; i + 4 <= k; i += 4)
+        {
+            s0 += a[i] * bk[-i];
+            s1 += a[i + 1] * bk[-i - 1];
+            s2 += a[i + 2] * bk[-i - 2];
+            s3 += a[i + 3] * bk[-i - 3];
+        }
+
+        for (; i < k; ++i)
+            s0 += a[i] * bk[-i];
+
+        return (s0 + s1) + (s2 + s3);
+    }
+}
+
 bool NaturalCorrector::stepDesign (int& units) noexcept
 {
     while (units > 0)
@@ -239,6 +269,12 @@ bool NaturalCorrector::stepDesign (int& units) noexcept
 
                 pending = false;
                 auto leftRight = false, midSide = false;
+
+                numActive = 0;
+
+                for (int i = 0; i < maxSlots; ++i)
+                    if (slots[(size_t) i].count > 0)
+                        activeSlots[(size_t) numActive++] = i;
 
                 for (const auto& slot : slots)
                 {
@@ -288,7 +324,7 @@ bool NaturalCorrector::stepDesign (int& units) noexcept
                         const auto& band = slot.bands[(size_t) i];
                         ratio *= band.ratioAt (w, unitCircle[(size_t) k]);
                         analog *= band.analog.at (f);
-                        digital *= band.digitalAt (w);
+                        digital *= band.digitalAt (unitCircle[(size_t) k]);
                     }
 
                     r[k] = ratio;
@@ -311,7 +347,7 @@ bool NaturalCorrector::stepDesign (int& units) noexcept
                 const auto floorPower = std::pow (10.0, floorDb / 10.0);
                 const auto kernels = numKernelsFor (designForm);
 
-                for (; phaseBin < half && units > 0; ++phaseBin, units -= 1 + maxSlots / 4)
+                for (; phaseBin < half && units > 0; ++phaseBin, units -= 2 + numActive)
                 {
                     const auto k = phaseBin;
                     std::array<Complex, 4> c;
@@ -325,11 +361,12 @@ bool NaturalCorrector::stepDesign (int& units) noexcept
                         Matrix C { Complex { 1.0, 0.0 }, {}, {}, Complex { 1.0, 0.0 } };
                         Matrix A = C;
 
-                        for (int s = 0; s < maxSlots; ++s)
+                        for (int a = 0; a < numActive; ++a)
                         {
+                            const auto s = activeSlots[(size_t) a];
                             const auto& slot = slots[(size_t) s];
 
-                            if (slot.count == 0)
+                            if (slot.count == 0)   // emptied since the design began
                                 continue;
 
                             const auto idx = (size_t) (s * half + k);
@@ -352,11 +389,12 @@ bool NaturalCorrector::stepDesign (int& units) noexcept
                         c.fill (Complex { 1.0, 0.0 });
                         power.fill (1.0);
 
-                        for (int s = 0; s < maxSlots; ++s)
+                        for (int a = 0; a < numActive; ++a)
                         {
+                            const auto s = activeSlots[(size_t) a];
                             const auto& slot = slots[(size_t) s];
 
-                            if (slot.count == 0)
+                            if (slot.count == 0)   // emptied since the design began
                                 continue;
 
                             const auto idx = (size_t) (s * half + k);
@@ -381,7 +419,7 @@ bool NaturalCorrector::stepDesign (int& units) noexcept
                     }
 
                     const auto f = k * sampleRate / sizes.bins;
-                    const auto delay = std::polar (1.0, -2.0 * pi * k * sizes.latency / sizes.bins);
+                    const auto delay = delays[(size_t) k];
 
                     for (int e = 0; e < kernels; ++e)
                     {
@@ -443,10 +481,14 @@ bool NaturalCorrector::stepDesign (int& units) noexcept
 
                 if (job.done)
                 {
+                    // Normalised once (r0 = 1), so the recursion has no divisions inside.
+                    const auto c0 = (double) spectrum[0].real();
+                    const auto scale = c0 > 0.0 ? 1.0 / c0 : 1.0;
+
                     for (int m = 0; m < taps; ++m)
                     {
-                        col[(size_t) m] = spectrum[(size_t) m].real();
-                        rhs[(size_t) m] = spectrum[(size_t) (firstTap + m)].imag();
+                        col[(size_t) m] = spectrum[(size_t) m].real() * scale;
+                        rhs[(size_t) m] = spectrum[(size_t) (firstTap + m)].imag() * scale;
                     }
 
                     job.size = 0;
@@ -461,14 +503,14 @@ bool NaturalCorrector::stepDesign (int& units) noexcept
             {
                 // Levinson's recursion for the symmetric Toeplitz system col * x = rhs
                 // (Golub and Van Loan, Matrix Computations, algorithm 4.7.2), in double.
+                // col and rhs come normalised (col[0] = 1).
                 const auto n = taps;
-                const auto r0 = col[0] > 0.0 ? col[0] : 1.0;
-                auto r = [&] (int i) noexcept { return col[(size_t) i] / r0; };
+                const auto* r = col.data();
 
                 if (levinsonStep == 0)
                 {
-                    solution[0] = rhs[0] / r0;
-                    forward[0] = levinsonAlpha = n > 1 ? -r (1) : 0.0;
+                    solution[0] = rhs[0];
+                    forward[0] = levinsonAlpha = n > 1 ? -r[1] : 0.0;
                     levinsonError = 1.0;
                     levinsonStep = 1;
                 }
@@ -477,12 +519,9 @@ bool NaturalCorrector::stepDesign (int& units) noexcept
                 {
                     const auto k = levinsonStep;
                     levinsonError *= (1.0 - levinsonAlpha * levinsonAlpha);
-                    double dot = 0.0;
+                    const auto dot = reversedDot (r + 1, solution.data(), k);
 
-                    for (int i = 0; i < k; ++i)
-                        dot += r (i + 1) * solution[(size_t) (k - 1 - i)];
-
-                    const auto mu = (rhs[(size_t) k] / r0 - dot) / levinsonError;
+                    const auto mu = (rhs[(size_t) k] - dot) / levinsonError;
 
                     for (int i = 0; i < k; ++i)
                         solution[(size_t) i] += mu * forward[(size_t) (k - 1 - i)];
@@ -491,12 +530,9 @@ bool NaturalCorrector::stepDesign (int& units) noexcept
 
                     if (k < n - 1)
                     {
-                        double dotY = 0.0;
+                        const auto dotY = reversedDot (r + 1, forward.data(), k);
 
-                        for (int i = 0; i < k; ++i)
-                            dotY += r (i + 1) * forward[(size_t) (k - 1 - i)];
-
-                        levinsonAlpha = -(r (k + 1) + dotY) / levinsonError;
+                        levinsonAlpha = -(r[k + 1] + dotY) / levinsonError;
 
                         for (int i = 0, j = k - 1; i <= j; ++i, --j)
                         {
