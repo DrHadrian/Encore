@@ -1306,3 +1306,85 @@ today's `eq` is unchanged. Natural phase is R1 and still plays Zero latency.
   in `prepare` for High, both stages, stereo, 24 bands, 16 sub-bands each and
   the FFT detectors (no allocation, no locks); the kernel design is plain
   maths in the callback with a fixed budget per block.
+
+## 0070 — Studio EQ Natural phase
+
+Stage R1 of the native modules (EQ-PLAN §2.3; the spike's report is
+`docs/research/natural-phase.md`). The Studio EQ's phase **Natural** now
+plays its own sound; it was Zero latency until now. The Studio EQ stays
+**hidden** (schema 5) until U3.
+
+- **The bar:** within 0.1 dB and 5° of the analog curve, 20 Hz–20 kHz
+  (where above −40 dB), at every shape and slope, at a fixed latency.
+- **Approach (R1a's C):**
+  - The bands become **matched-Z images** of their analog prototypes
+    (`dsp/MatchedZ`): poles and zeros mapped by z = e^(sT), a root above
+    Nyquist held at 0.9π, and one gain matched where the section is
+    largest. They play on the same SVFs and glide as in Zero latency.
+    Resonances, notches and skirts land where the analog ones are.
+  - A short **correction FIR** after them (`dsp/NaturalCorrector`) makes up
+    what is left, R = analog / digital, computed root by root.
+- **Latency 1 ms, fixed** (44 / 48 / 96 / 192 samples at 44.1 / 48 / 96 /
+  192 kHz), the same under every setting (✅ Claude, Adrian left the choice:
+  "best as a guitarist without losing the precision of the EQ"). It is
+  reported and followed by split paths (0066).
+- **Taps:** D before the FIR's peak and 2D after (at most 144 / 288),
+  R1a's refinement. A longer tail after the peak adds no latency and takes
+  the last exceptions away.
+- **Design:**
+  - Weighted least squares on 512+ bins: weight 1 where the analog curve is
+    above −46 dB and up to 20 kHz, 10⁻³ elsewhere, with R capped at +18 dB
+    there.
+  - The Toeplitz normal equations are solved by Levinson's recursion in
+    double. Each slot's bins are kept until that slot changes.
+  - The design runs in the callback with a fixed budget per block of 64. A
+    new kernel set crossfades in over 64 samples.
+- **Playing:**
+  - The first 64 taps run directly; the rest by uniformly partitioned
+    overlap-save in blocks of 64 (Gardner). Stereo is packed into one
+    complex FFT.
+  - No latency beyond D, at any callback size.
+- **Placement:**
+  - One 2 × 2 correction, built in slot order, covers Stereo, Left, Right,
+    Mid and Side bands at the same latency: 1 FIR (all Stereo), 2 (L/R or
+    M/S) or 4 (both kinds).
+  - There is no second stage and no doubled latency, unlike Linear phase.
+- **Accuracy** (tests, 10 bands, 20 Hz–20 kHz): within 0.0010 dB and
+  0.011° at 44.1 kHz, 0.0007 dB and 0.007° at 48 kHz, and 0.0000 dB at
+  96 kHz. Zero latency is 13.9 dB and 15° off on the same bands. Placed
+  bands (Mid, Left, Side) are within 0.0004 dB.
+- **Moving bands:**
+  - Gain scale, dynamic bands and Sub-bands spectral are matched-Z bands in
+    the corrector. Their correction follows in steps: while playing, a
+    redesign gets a quarter of the warm-up budget (2000 units a block of 64
+    at 48 kHz, ✅ Claude).
+  - At that budget a design takes about 25 blocks (33 ms) for Stereo bands
+    and about 88 blocks with the 2 × 2 matrix. Meanwhile the bands play
+    gliding as in Zero latency; only the correction lags.
+  - Dynamic and spectral bands measure the same as in Zero latency (−12.00
+    and −14.94 dB on a loud tone). No zipper noise: −146 dBFS above 6 kHz
+    on a fast sweep.
+  - FFT spectral bands run as a linear-phase stage after the corrector, as
+    in Zero latency (their latency added).
+- **Changing path:** to and from Natural uses B5's quick dip (0069): the new
+  path warms up and its correction is designed first; the latency changes at
+  the dip's middle. On a block's first buffer the correction starts as a
+  plain 1 ms delay and fades in when designed, so the first callback stays
+  short.
+- **When CPU is tight:** a new step **"Natural phase as Zero latency"**,
+  before "Quality to Live", only when the block plays Natural (0068).
+- **CPU** (Windows CI Release, 48 kHz / 64, average · worst callback):
+  - Natural, 8 bands, stereo: 1.12 % · 2.3 % (target 1.5 %; Zero latency
+    0.70 %).
+  - With 2 dynamic: 1.70 % · 6.2 % (Zero latency 0.87 %).
+  - Left + Mid + Side: 1.24 % · 7.1 %.
+  - One dynamic band over the same band static: +0.44 % (Zero latency
+    +0.16 %; target its + 0.4 %).
+- **Renders** (`EncoreRender.studioEq.natural.*`, in CI's render artifact):
+  Zero latency, Natural and Linear phase (Medium) on the plucks and the
+  sweep, with a high shelf at 8 kHz (+6 dB, 24 dB/oct) and a bell at 12 kHz
+  (+9 dB, Q 1).
+- **Threads:** everything runs on the audio thread, sized in `prepare` (24
+  slots of 17 bands on the heap, the bins, both kernel sets, the
+  partitions). There is no allocation, no lock and no worker thread. The
+  design is plain maths in the callback with a fixed budget per block.

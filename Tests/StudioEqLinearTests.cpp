@@ -109,7 +109,7 @@ public:
 
     void runTest() override
     {
-        beginTest ("Linear phase plays the bands' curve, delayed by the reported latency; Natural plays Zero latency");
+        beginTest ("Linear phase plays the bands' curve, delayed by the reported latency");
         {
             for (auto q : { Eq::LinearQuality::low, Eq::LinearQuality::medium, Eq::LinearQuality::high })
             {
@@ -151,12 +151,13 @@ public:
                 expectLessThan (worst, 0.5);
             }
 
-            Eq natural;
+            Eq natural;   // R1: Natural phase is its own path (StudioEqNaturalTests)
             set (natural, "phase", (float) Eq::Phase::natural);
             band (natural, 0, Eq::Shape::bell, 1000.0f, 6.0f);
             start (natural);
-            expectEquals (natural.getLatencySamples(), 0);
+            expectEquals (natural.getLatencySamples(), 48, "Natural's 1 ms");
             expect (! natural.isLinearPlaying());
+            expect (natural.isNaturalPlaying());
         }
 
         beginTest ("Brickwall in Linear phase is the kernel's steepest; in Zero latency it plays 96 dB/oct");

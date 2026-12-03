@@ -303,6 +303,11 @@ void StudioEqBlock::prepareBlock (const ProcessSpec& spec)
     for (auto& engine : engines)
         engine.prepare (sampleRate, maxChannels);
 
+    // Natural phase: the correction, its design spread over blocks of 64.
+    corrector.prepare (sampleRate);
+    correctorWarmUnits = correctorUnitsPerBlock * dsp::LinearPhaseFilter::rateFactor (sampleRate);
+    corrector.setBudgetPerBlock (correctorPlayUnitsPerBlock * dsp::LinearPhaseFilter::rateFactor (sampleRate));
+
     pathScratch.setSize (maxChannels, juce::jmax (1, spec.maxBlockSize), false, true, false);
     dipSamples = juce::jmax (1, juce::roundToInt (pathDipSeconds * sampleRate));
 
@@ -384,7 +389,7 @@ void StudioEqBlock::resetBlock() noexcept
         slot.oldBand.reset();
 
         slot.snapValues();
-        slot.band.setDesign (slot.playing ? designNow (slot, scale) : dsp::FilterBandDesign {});
+        slot.band.setDesign (slot.playing ? playDesign (slot, scale, 0.0) : dsp::FilterBandDesign {});
 
         // Dynamics start at rest; Auto learns afresh.
         slot.sideBand.reset();
@@ -519,7 +524,7 @@ double StudioEqBlock::curveNow() const noexcept
     {
         // Auto gain follows a band's set Gain, not its dynamic movement (Adrian,
         // 28 Nov: it mustn't push the level back up each time a band acts).
-        const auto moved = slot.playing && slot.designedMoveDb != 0.0;
+        const auto moved = slot.playing && (slot.designedMoveDb != 0.0 || naturalDesigns);   // Natural: the curve of the matched design
         const auto staticDesign = moved ? designNow (slot, scale) : dsp::FilterBandDesign {};
         const auto& design = moved ? staticDesign : slot.band.getDesign();
 
@@ -622,7 +627,7 @@ void StudioEqBlock::processOutput (float* const* channels, int numChannels, int 
     }
 }
 
-dsp::FilterBandDesign StudioEqBlock::designNow (const Slot& slot, double scale, double moveDb) const noexcept
+dsp::FilterSettings StudioEqBlock::settingsNow (const Slot& slot, double scale, double moveDb) const noexcept
 {
     BandSettings b;
     b.shape = (Shape) slot.shape;
@@ -630,7 +635,45 @@ dsp::FilterBandDesign StudioEqBlock::designNow (const Slot& slot, double scale, 
     b.gainDb = slot.p.gain->currentValue() + moveDb;   // gain scale scales both (filterSettingsFor)
     b.q = slot.qRamp.getCurrentValue();
     b.slope = slot.slope;
-    return dsp::FilterBandDesign::make (filterSettingsFor (b, scale), sampleRate);
+    return filterSettingsFor (b, scale);
+}
+
+dsp::FilterBandDesign StudioEqBlock::designNow (const Slot& slot, double scale, double moveDb) const noexcept
+{
+    return dsp::FilterBandDesign::make (settingsNow (slot, scale, moveDb), sampleRate);
+}
+
+const dsp::MatchedZBand& StudioEqBlock::naturalOf (dsp::MatchedZBand& natural, dsp::FilterSettings& key, bool& valid,
+                                                   const dsp::FilterSettings& settings, double rate) noexcept
+{
+    // Made again only when the settings changed (a moving band: every 16 samples).
+    if (! valid || ! (key == settings))
+    {
+        natural = dsp::MatchedZBand::make (settings, rate);
+        key = settings;
+        valid = true;
+    }
+
+    return natural;
+}
+
+dsp::FilterBandDesign StudioEqBlock::playDesign (Slot& slot, double scale, double moveDb) noexcept
+{
+    if (! naturalDesigns)
+        return designNow (slot, scale, moveDb);
+
+    return naturalOf (slot.natural, slot.naturalKey, slot.naturalValid, settingsNow (slot, scale, moveDb), sampleRate).design;
+}
+
+dsp::FilterBandDesign StudioEqBlock::playSubDesign (SubBand& sub, double moveDb, double scale) noexcept
+{
+    const auto gain = moveDb * scale * 0.01;
+
+    if (! naturalDesigns || gain == 0.0)
+        return subBandDesign (sub, moveDb, scale);
+
+    return naturalOf (sub.natural, sub.naturalKey, sub.naturalValid, { dsp::FilterShape::bell, sub.frequency, gain, sub.q, 12 },
+                      sampleRate).design;
 }
 
 void StudioEqBlock::applyChoices (Slot& slot, double scale) noexcept
@@ -656,7 +699,7 @@ void StudioEqBlock::applyChoices (Slot& slot, double scale) noexcept
             slot.moveDb = 0.0;   // a band coming back starts at rest
 
         slot.designedMoveDb = slot.moveDb;
-        slot.band.glideTo (playing ? designNow (slot, scale, slot.moveDb) : dsp::FilterBandDesign {}, toggleSamples);
+        slot.band.glideTo (playing ? playDesign (slot, scale, slot.moveDb) : dsp::FilterBandDesign {}, toggleSamples);
         slot.toggleRemaining = toggleSamples;
         return;
     }
@@ -675,7 +718,7 @@ void StudioEqBlock::applyChoices (Slot& slot, double scale) noexcept
         slot.place = place;
         slot.band.reset();
         slot.designedMoveDb = slot.moveDb;
-        slot.band.setDesign (designNow (slot, scale, slot.moveDb));
+        slot.band.setDesign (playDesign (slot, scale, slot.moveDb));
         slot.fade.start();
     }
 }
@@ -770,7 +813,7 @@ void StudioEqBlock::processBlock (float* const* channels, int numChannels, int n
         for (auto& slot : slots)
             slot.place = slot.oldPlace = stereoNow ? slot.p.place->getChoiceIndex() : (int) Place::stereo;
 
-        startPath (wantedPath (numChannels), numChannels, true);   // and the path, at once
+        startPath (wantedPath (numChannels), numChannels, true, false);   // and the path, at once
     }
 
     eqInputCopied = false;
@@ -898,7 +941,7 @@ void StudioEqBlock::processBands (float* const* channels, int numChannels, int n
 
                     // During a glide to flat's opposite (coming in), land with it.
                     const auto glide = slot.toggleRemaining > len ? slot.toggleRemaining : len;
-                    slot.band.glideTo (designNow (slot, scale, move), glide);   // the old setting of a crossfade keeps its design: it fades out
+                    slot.band.glideTo (playDesign (slot, scale, move), glide);   // the old setting of a crossfade keeps its design: it fades out
 
                     // A spectral band's sub-bands: the ones that move (or a new layout, or gain scale).
                     auto& sb = subBands[(size_t) s];
@@ -910,7 +953,7 @@ void StudioEqBlock::processBands (float* const* channels, int numChannels, int n
 
                         if (! (m == sub.designedMoveDb) || (scaleMoving && m != 0.0))
                         {
-                            sub.band.glideTo (subBandDesign (sub, m, scale), len);
+                            sub.band.glideTo (playSubDesign (sub, m, scale), len);
                             sub.designedMoveDb = m;
                         }
                     }
@@ -940,9 +983,10 @@ StudioEqBlock::PathConfig StudioEqBlock::wantedPath (int numChannels) const noex
     PathConfig config;
     config.resolution = (dsp::LinearPhaseFilter::Resolution) juce::jlimit (0, 2, linearQuality.getChoiceIndex());
     config.linear = phase.getChoiceIndex() == (int) Phase::linear && (getLighterSteps() & linearAsZeroLatency) == 0;
+    const auto natural = phase.getChoiceIndex() == (int) Phase::natural && (getLighterSteps() & naturalAsZeroLatency) == 0;
 
-    // Zero latency (and Natural, until R1): the IIR bands, with a linear-phase
-    // stage after them only for FFT spectral bands.
+    // Zero latency and Natural: the IIR bands (Natural: matched-Z, then the
+    // correction), with a linear-phase stage after them only for FFT spectral bands.
     auto lr = false, ms = false;
 
     for (int s = 0; s < numSlots; ++s)
@@ -961,7 +1005,13 @@ StudioEqBlock::PathConfig StudioEqBlock::wantedPath (int numChannels) const noex
     }
 
     if (! config.linear && ! config.spectralStage)
-        return PathConfig {};   // the IIR bands alone: nothing else matters
+    {
+        PathConfig iir;   // the IIR bands alone: nothing else matters
+        iir.natural = natural;
+        return iir;
+    }
+
+    config.natural = natural && ! config.linear;
 
     // The L/R stage for Stereo, Left and Right bands, the M/S stage for Mid
     // and Side ones; both when both are in use.
@@ -1020,8 +1070,18 @@ void StudioEqBlock::syncEngine (dsp::LinearPhaseFilter& engine, int numChannels,
             brickwall = Lp::Brickwall::highCut;
 
         const auto frequency = slot.freqRamp.getCurrentValue();
-        const auto& design = slot.band.getDesign();
+
+        // Linear phase plays the bands' matched (Zero latency) magnitudes:
+        // while the IIR bands play Natural's designs, those are made here.
+        const auto matched = naturalDesigns && ! stageOnly && slot.playing ? designNow (slot, gainScale.currentValue(), slot.designedMoveDb)
+                                                                          : dsp::FilterBandDesign {};
+        const auto& design = naturalDesigns && ! stageOnly && slot.playing ? matched : slot.band.getDesign();
         const auto& sb = subBands[(size_t) s];
+        auto subDesign = [&] (int k)
+        {
+            const auto& sub = sb.subs[(size_t) k];
+            return naturalDesigns ? subBandDesign (sub, sub.designedMoveDb, gainScale.currentValue()) : sub.band.getDesign();
+        };
         auto subDesigns = 0;
 
         for (int k = 0; k < sb.count; ++k)
@@ -1054,7 +1114,7 @@ void StudioEqBlock::syncEngine (dsp::LinearPhaseFilter& engine, int numChannels,
 
             for (int k = 0; k < sb.count && es.numDesigns < Lp::maxDesignsPerSlot; ++k)
                 if (sb.subs[(size_t) k].band.getDesign().numSections > 0)
-                    es.designs[(size_t) es.numDesigns++] = sb.subs[(size_t) k].band.getDesign();
+                    es.designs[(size_t) es.numDesigns++] = subDesign (k);
         }
 
         es.binGains = fft;
@@ -1072,7 +1132,7 @@ void StudioEqBlock::syncEngine (dsp::LinearPhaseFilter& engine, int numChannels,
     }
 }
 
-void StudioEqBlock::startPath (const PathConfig& config, int numChannels, bool immediately) noexcept
+void StudioEqBlock::startPath (const PathConfig& config, int numChannels, bool immediately, bool designAtOnce) noexcept
 {
     const auto usesEngine = config.linear || config.spectralStage;
     const auto prepareEngine = [&] (int index)
@@ -1093,8 +1153,28 @@ void StudioEqBlock::startPath (const PathConfig& config, int numChannels, bool i
         activeConfig = targetConfig = config;
         targetEngine = -1;
         pathState = PathState::steady;
-        pathLatency.store (usesEngine ? engines[0].getLatencySamples() : 0, std::memory_order_relaxed);
+        setNaturalDesigns (config.natural);
+
+        if (config.natural)
+        {
+            // Nothing plays yet: the correction designed at once, or on the
+            // audio thread (the block's first buffer) a plain delay at once
+            // and the correction faded in a few blocks later.
+            corrector.setNumChannels (numChannels);
+            syncCorrector (numChannels);
+
+            if (designAtOnce)
+                corrector.designNow();
+            else
+                corrector.playDelayNow();
+
+            corrector.reset();
+        }
+
+        pathLatency.store ((usesEngine ? engines[0].getLatencySamples() : 0) + (config.natural ? corrector.getLatency() : 0),
+                           std::memory_order_relaxed);
         linearPlaying.store (config.linear, std::memory_order_relaxed);
+        naturalPlaying.store (config.natural, std::memory_order_relaxed);
         pathChanging.store (false, std::memory_order_relaxed);
         iirAudible = ! config.linear;
         return;
@@ -1109,6 +1189,9 @@ void StudioEqBlock::startPath (const PathConfig& config, int numChannels, bool i
 
     if (! config.linear && activeConfig.linear)
         warmIirBands();   // they come back from resting (while they play, they're left alone)
+
+    if (config.natural && ! activeConfig.natural)
+        corrector.setNumChannels (numChannels);   // designed while the path warms up (processPaths)
 
     pathState = PathState::warming;
     pathChanging.store (true, std::memory_order_relaxed);
@@ -1135,6 +1218,13 @@ void StudioEqBlock::processPaths (float* const* channels, int numChannels, int n
         if (targetIir)
             for (int ch = 0; ch < numChannels; ++ch)
                 std::copy (channels[ch], channels[ch] + numSamples, scratch[ch]);
+
+        if (activeConfig.natural)
+        {
+            // Natural phase: the correction after the matched-Z bands.
+            syncCorrector (numChannels);
+            corrector.process (channels, numChannels, numSamples);
+        }
     }
     else if (targetIir)
     {
@@ -1162,7 +1252,17 @@ void StudioEqBlock::processPaths (float* const* channels, int numChannels, int n
     for (auto& slot : slots)
         slot.fftChanged = false;
 
-    if (pathState == PathState::warming && (targetEngine < 0 || engines[(size_t) targetEngine].isReady()))
+    // Coming into Natural phase: the correction designed (from the bands'
+    // settings, in steps) while the old path plays.
+    auto correctorReady = true;
+
+    if (changing && targetConfig.natural && ! activeConfig.natural)
+    {
+        syncCorrector (numChannels);
+        correctorReady = corrector.advanceDesign (correctorWarmUnits);
+    }
+
+    if (pathState == PathState::warming && (targetEngine < 0 || engines[(size_t) targetEngine].isReady()) && correctorReady)
     {
         pathState = PathState::dipOut;
         dipRemaining = dipSamples;
@@ -1185,12 +1285,23 @@ void StudioEqBlock::processPaths (float* const* channels, int numChannels, int n
             if (--dipRemaining <= 0)
             {
                 // Silence: the new path takes over, with its latency.
+                if (targetConfig.natural != activeConfig.natural)
+                {
+                    // The IIR bands change designs (Zero latency's <-> Natural's) here.
+                    setNaturalDesigns (targetConfig.natural);
+
+                    if (targetConfig.natural)
+                        corrector.reset();
+                }
+
                 activeEngine = targetEngine;
                 activeConfig = targetConfig;
                 targetEngine = -1;
-                pathLatency.store (activeEngine >= 0 ? engines[(size_t) activeEngine].getLatencySamples() : 0,
+                pathLatency.store ((activeEngine >= 0 ? engines[(size_t) activeEngine].getLatencySamples() : 0)
+                                       + (activeConfig.natural ? corrector.getLatency() : 0),
                                    std::memory_order_relaxed);
                 linearPlaying.store (activeConfig.linear, std::memory_order_relaxed);
+                naturalPlaying.store (activeConfig.natural, std::memory_order_relaxed);
                 pathState = PathState::dipIn;
                 dipRemaining = dipSamples;
                 fromScratch = true;
@@ -1209,6 +1320,80 @@ void StudioEqBlock::processPaths (float* const* channels, int numChannels, int n
 
         for (int ch = 0; ch < numChannels; ++ch)
             channels[ch][i] = (fromScratch ? scratch[ch][i] : channels[ch][i]) * gain;
+    }
+}
+
+void StudioEqBlock::syncCorrector (int numChannels) noexcept
+{
+    // Each slot's matched-Z band(s) and placement. While the IIR bands play
+    // them, they're the slots' own (made as they play); while the path warms
+    // up, they're made here from the same settings (and kept, so a band at
+    // rest isn't made again).
+    using Np = dsp::NaturalCorrector;
+    const auto scale = (double) gainScale.currentValue();
+    corrector.setNumChannels (numChannels);
+
+    for (int s = 0; s < numSlots; ++s)
+    {
+        auto& slot = slots[(size_t) s];
+        std::array<const dsp::MatchedZBand*, Np::maxBandsPerSlot> list {};
+        int count = 0;
+
+        if (slot.playing)
+        {
+            if (! (naturalDesigns && slot.naturalValid))
+                naturalOf (slot.natural, slot.naturalKey, slot.naturalValid, settingsNow (slot, scale, slot.designedMoveDb), sampleRate);
+
+            if (slot.natural.design.numSections > 0)
+                list[(size_t) count++] = &slot.natural;
+
+            auto& sb = subBands[(size_t) s];
+
+            for (int k = 0; k < sb.count && count < Np::maxBandsPerSlot; ++k)
+            {
+                auto& sub = sb.subs[(size_t) k];
+                const auto gain = sub.designedMoveDb * scale * 0.01;
+
+                if (gain == 0.0)
+                    continue;
+
+                if (! (naturalDesigns && sub.naturalValid))
+                    naturalOf (sub.natural, sub.naturalKey, sub.naturalValid, { dsp::FilterShape::bell, sub.frequency, gain, sub.q, 12 },
+                               sampleRate);
+
+                if (sub.natural.design.numSections > 0)
+                    list[(size_t) count++] = &sub.natural;
+            }
+        }
+
+        corrector.setSlot (s, list.data(), count, numChannels > 1 ? (Np::Place) slot.place : Np::Place::stereo);
+    }
+}
+
+void StudioEqBlock::setNaturalDesigns (bool natural) noexcept
+{
+    // Every band designed afresh for the path coming in, its filters clean
+    // (heard only from the dip's middle, from silence).
+    naturalDesigns = natural;
+    const auto scale = (double) gainScale.currentValue();
+
+    for (int s = 0; s < numSlots; ++s)
+    {
+        auto& slot = slots[(size_t) s];
+        slot.band.reset();
+        slot.oldBand.reset();
+        slot.fade.reset();
+        slot.toggleRemaining = 0;
+        slot.band.setDesign (slot.playing ? playDesign (slot, scale, slot.designedMoveDb) : dsp::FilterBandDesign {});
+
+        auto& sb = subBands[(size_t) s];
+
+        for (int k = 0; k < sb.count; ++k)
+        {
+            auto& sub = sb.subs[(size_t) k];
+            sub.band.reset();
+            sub.band.setDesign (playSubDesign (sub, sub.designedMoveDb, scale));
+        }
     }
 }
 
@@ -1348,6 +1533,8 @@ void StudioEqBlock::followCpu (bool cpuIsTight, int numSamples) noexcept
         step = spectralAsDynamic;
     else if ((taken & linearAsZeroLatency) == 0 && phase.getChoiceIndex() == (int) Phase::linear)
         step = linearAsZeroLatency;
+    else if ((taken & naturalAsZeroLatency) == 0 && phase.getChoiceIndex() == (int) Phase::natural)
+        step = naturalAsZeroLatency;
     else if ((taken & qualityLive) == 0 && character.getChoiceIndex() != (int) Character::clean
              && quality.getChoiceIndex() != (int) Quality::live)
         step = qualityLive;
