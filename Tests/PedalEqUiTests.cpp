@@ -6,7 +6,9 @@
 // docs/design/tools/ui-compare.py.
 
 #include "engine/blocks/PedalEqBlock.h"
+#include "ui/ChainStrip.h"
 #include "ui/kit/FxArt.h"
+#include "ui/kit/MenuHeader.h"
 #include "ui/theme/EncoreFxTheme.h"
 
 #include "TestSignals.h"
@@ -71,6 +73,60 @@ public:
             const auto a = on.getPixelAt (centre.x, centre.y), b = off.getPixelAt (centre.x, centre.y);
             expect (b.getBrightness() < a.getBrightness() * 0.7f, "off is darker");
             expectEquals (b.getAlpha(), a.getAlpha());
+        }
+
+        beginTest ("The Add block menu: AMP & CAB, today's effects plain, FX UNITS by family with model names; nothing hidden in the real menu");
+        {
+            // Every type, hidden ones too, to see the FX UNITS layout before the units are visible (target fx-add-block-menu).
+            juce::PopupMenu menu;
+            juce::StringArray picked;
+            ChainStrip::addBlockTypes (menu, getBlockTypes(), [&] (const juce::String& id) { picked.add (id); });
+
+            juce::StringArray rows;
+
+            for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+            {
+                const auto& item = it.getItem();
+
+                if (item.isSeparator)
+                    rows.add ("---");
+                else if (item.isSectionHeader)
+                    rows.add ("[" + item.text + "]");
+                else if (auto* header = dynamic_cast<kit::MenuHeader*> (item.customComponent.get()))
+                    rows.add ((header->getKind() == kit::MenuHeader::Kind::fxUnits ? "[[" : "<") + item.text
+                              + (header->getKind() == kit::MenuHeader::Kind::fxUnits ? "]]" : ">"));
+                else
+                    rows.add (item.text + (item.shortcutKeyDescription.isNotEmpty() ? " | " + item.shortcutKeyDescription : juce::String()));
+            }
+
+            expectEquals (rows.joinIntoString (", "),
+                          juce::String ("[Amp & cab], Amp (NAM), Cab (IR), ---, Noise gate, EQ, Delay, ---, [[FX Units]], "
+                                        "<Dynamics>, Pedal Gate | S2, Studio Gate | X4, "
+                                        "<Filter & EQ>, Pedal EQ | G7, Studio EQ | Q24, "
+                                        "<Utility>, Engine probe"));
+
+            // The FX UNITS and family headers can't be picked (JUCE's own section headers never can).
+            for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+                if (it.getItem().customComponent != nullptr)
+                    expect (! it.getItem().isEnabled, it.getItem().text);
+
+            // The real menu leaves hidden types out, and a family with no visible unit shows no header.
+            for (const auto& t : getMenuBlockTypes())
+                expect (! t.hidden, t.id);
+
+            juce::PopupMenu real;
+            ChainStrip::addBlockTypes (real, getMenuBlockTypes(), nullptr);
+            auto fxHeaders = 0;
+
+            for (juce::PopupMenu::MenuItemIterator it (real); it.next();)
+                fxHeaders += dynamic_cast<kit::MenuHeader*> (it.getItem().customComponent.get()) != nullptr ? 1 : 0;
+
+            auto anyVisibleFx = false;
+
+            for (const auto& t : getMenuBlockTypes())
+                anyVisibleFx = anyVisibleFx || (t.family.isNotEmpty() && t.family != "Amp & cab");
+
+            expect (anyVisibleFx || fxHeaders == 0, "no FX UNITS header while every unit is hidden");
         }
 
         beginTest ("Nothing of the art loads while the G7 plays (the audio thread never asks)");

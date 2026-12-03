@@ -24,18 +24,24 @@ namespace encore
 const std::vector<BlockType>& getBlockTypes()
 {
     static const std::vector<BlockType> types {
-        { NamAmpBlock::typeId,    "Amp (NAM)" },
-        { CabIrBlock::typeId,     "Cab (IR)" },
+        { NamAmpBlock::typeId,    "Amp (NAM)", false, false, "Amp & cab" },
+        { CabIrBlock::typeId,     "Cab (IR)", false, false, "Amp & cab" },
         { NoiseGateBlock::typeId, "Noise gate" },
         { EqBlock::typeId,        "EQ" },
         { DelayBlock::typeId,     "Delay" },
-        { PedalEqBlock::typeId,   "Pedal EQ", true, true },   // FX Unit, hidden until U1 and the rig test
-        { PedalGateBlock::typeId, "Pedal Gate", true, true }, // FX Unit, hidden until U2 and the rig test
-        { StudioGateBlock::typeId, "Studio Gate", true, true }, // FX Unit, hidden until U2 (then it takes over "gate")
-        { StudioEqBlock::typeId,  "Studio EQ", true, true },  // FX Unit, hidden until U3 (then it takes over "eq")
-        { EngineProbeBlock::typeId, "Engine probe", true, true },
+        { PedalEqBlock::typeId,   "Pedal EQ", true, true, "Filter & EQ", "G7" },       // FX Unit, hidden until U1's rig test
+        { PedalGateBlock::typeId, "Pedal Gate", true, true, "Dynamics", "S2" },        // FX Unit, hidden until U2 and the rig test
+        { StudioGateBlock::typeId, "Studio Gate", true, true, "Dynamics", "X4" },      // FX Unit, hidden until U2 (then it takes over "gate")
+        { StudioEqBlock::typeId,  "Studio EQ", true, true, "Filter & EQ", "Q24" },     // FX Unit, hidden until U3 (then it takes over "eq")
+        { EngineProbeBlock::typeId, "Engine probe", true, true, "Utility" },
     };
     return types;
+}
+
+const juce::StringArray& getFxFamilies()
+{
+    static const juce::StringArray families { "Dynamics", "Filter & EQ", "Modulation", "Ambience", "Drive", "Utility" };
+    return families;
 }
 
 bool isNewModuleBlockType (const juce::String& blockType)

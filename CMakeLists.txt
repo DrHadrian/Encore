@@ -448,6 +448,8 @@ target_sources(EncoreUi PRIVATE
     Source/ui/kit/AmpArt.h
     Source/ui/kit/FxArt.cpp
     Source/ui/kit/FxArt.h
+    Source/ui/kit/MenuHeader.cpp
+    Source/ui/kit/MenuHeader.h
     Source/ui/kit/AmpFace.cpp
     Source/ui/kit/AmpFace.h
     Source/ui/kit/AmpTemplates.cpp

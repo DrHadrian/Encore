@@ -11,6 +11,7 @@
 #include "engine/blocks/SplitBlocks.h"
 #include "session/PluginCatalog.h"
 #include "ui/kit/Chip.h"
+#include "ui/kit/MenuHeader.h"
 #include "ui/theme/Paint.h"
 
 namespace encore
@@ -469,6 +470,77 @@ void ChainStrip::showPathMenu (int row)
                                                   .withTargetScreenArea (localAreaToGlobal (pathRows[row])));
 }
 
+void ChainStrip::addBlockTypes (juce::PopupMenu& menu, const std::vector<BlockType>& types,
+                                std::function<void (const juce::String&)> onPick)
+{
+    // fx-g7-README §9, §10.7 (target fx-add-block-menu): AMP & CAB; today's
+    // effects as plain items, no header, until their FX Unit replaces them;
+    // FX UNITS with a sub-header per family that has a unit, the model name
+    // on the item's right; then the caller's Plugin submenu.
+    auto add = [&] (const BlockType& type)
+    {
+        juce::PopupMenu::Item item (type.displayName);
+        item.shortcutKeyDescription = type.model;   // "G7", drawn on the right as a shortcut is
+        item.action = [onPick, id = type.id] { if (onPick != nullptr) onPick (id); };
+        menu.addItem (std::move (item));
+    };
+
+    auto section = [&] (auto&& include)
+    {
+        std::vector<const BlockType*> picked;
+
+        for (const auto& t : types)
+            if (include (t))
+                picked.push_back (&t);
+
+        return picked;
+    };
+
+    const auto ampAndCab = section ([] (const BlockType& t) { return t.family == "Amp & cab"; });
+    const auto plain = section ([] (const BlockType& t) { return t.family.isEmpty(); });
+    const auto fxUnits = section ([] (const BlockType& t) { return t.family.isNotEmpty() && t.family != "Amp & cab"; });
+
+    if (! ampAndCab.empty())
+    {
+        menu.addSectionHeader ("Amp & cab");
+
+        for (const auto* t : ampAndCab)
+            add (*t);
+    }
+
+    if (! plain.empty())
+    {
+        if (! ampAndCab.empty())
+            menu.addSeparator();
+
+        for (const auto* t : plain)
+            add (*t);
+    }
+
+    if (fxUnits.empty())
+        return;
+
+    menu.addSeparator();
+    kit::MenuHeader::addTo (menu, kit::MenuHeader::Kind::fxUnits, "FX Units");
+
+    for (const auto& family : getFxFamilies())
+    {
+        std::vector<const BlockType*> inFamily;
+
+        for (const auto* t : fxUnits)
+            if (t->family == family)
+                inFamily.push_back (t);
+
+        if (inFamily.empty())
+            continue;
+
+        kit::MenuHeader::addTo (menu, kit::MenuHeader::Kind::family, family);
+
+        for (const auto* t : inFamily)
+            add (*t);
+    }
+}
+
 juce::PopupMenu ChainStrip::blockTypeMenu (int insertAt, int lane)
 {
     juce::PopupMenu menu;
@@ -477,15 +549,14 @@ juce::PopupMenu ChainStrip::blockTypeMenu (int insertAt, int lane)
     // The new block is selected once built: its index in the chain.
     const auto flatIndex = lane == 0 || chain == nullptr ? insertAt : chain->getNumMainBlocks() + insertAt;
 
-    for (auto& type : getMenuBlockTypes())
-        menu.addItem (type.displayName, [safeThis, id = type.id, insertAt, lane, flatIndex]
+    addBlockTypes (menu, getMenuBlockTypes(), [safeThis, insertAt, lane, flatIndex] (const juce::String& id)
+    {
+        if (safeThis != nullptr)
         {
-            if (safeThis != nullptr)
-            {
-                safeThis->selected = flatIndex;
-                safeThis->session.addBlock (id, insertAt, lane);
-            }
-        });
+            safeThis->selected = flatIndex;
+            safeThis->session.addBlock (id, insertAt, lane);
+        }
+    });
 
     // Plugins, by maker (Settings > Plugins finds them).
     menu.addSeparator();
@@ -530,6 +601,7 @@ juce::PopupMenu ChainStrip::blockTypeMenu (int insertAt, int lane)
 void ChainStrip::showAddMenu (int insertAt)
 {
     blockTypeMenu (insertAt).showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this)
+                                                                        .withMinimumWidth (addMenuMinWidth)
                                                                         .withTargetScreenArea (localAreaToGlobal (addTile)));
 }
 
