@@ -306,7 +306,7 @@ void StudioEqBlock::prepareBlock (const ProcessSpec& spec)
     // Natural phase: the correction, its design spread over blocks of 64.
     corrector.prepare (sampleRate);
     correctorWarmUnits = correctorUnitsPerBlock * dsp::LinearPhaseFilter::rateFactor (sampleRate);
-    corrector.setBudgetPerBlock (correctorWarmUnits);
+    corrector.setBudgetPerBlock (correctorPlayUnitsPerBlock * dsp::LinearPhaseFilter::rateFactor (sampleRate));
 
     pathScratch.setSize (maxChannels, juce::jmax (1, spec.maxBlockSize), false, true, false);
     dipSamples = juce::jmax (1, juce::roundToInt (pathDipSeconds * sampleRate));
@@ -813,7 +813,7 @@ void StudioEqBlock::processBlock (float* const* channels, int numChannels, int n
         for (auto& slot : slots)
             slot.place = slot.oldPlace = stereoNow ? slot.p.place->getChoiceIndex() : (int) Place::stereo;
 
-        startPath (wantedPath (numChannels), numChannels, true);   // and the path, at once
+        startPath (wantedPath (numChannels), numChannels, true, false);   // and the path, at once
     }
 
     eqInputCopied = false;
@@ -1132,7 +1132,7 @@ void StudioEqBlock::syncEngine (dsp::LinearPhaseFilter& engine, int numChannels,
     }
 }
 
-void StudioEqBlock::startPath (const PathConfig& config, int numChannels, bool immediately) noexcept
+void StudioEqBlock::startPath (const PathConfig& config, int numChannels, bool immediately, bool designAtOnce) noexcept
 {
     const auto usesEngine = config.linear || config.spectralStage;
     const auto prepareEngine = [&] (int index)
@@ -1157,10 +1157,17 @@ void StudioEqBlock::startPath (const PathConfig& config, int numChannels, bool i
 
         if (config.natural)
         {
-            // Nothing plays yet: the correction designed at once.
+            // Nothing plays yet: the correction designed at once, or on the
+            // audio thread (the block's first buffer) a plain delay at once
+            // and the correction faded in a few blocks later.
             corrector.setNumChannels (numChannels);
             syncCorrector (numChannels);
-            corrector.designNow();
+
+            if (designAtOnce)
+                corrector.designNow();
+            else
+                corrector.playDelayNow();
+
             corrector.reset();
         }
 

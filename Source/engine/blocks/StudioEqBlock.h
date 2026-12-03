@@ -289,7 +289,8 @@ public:
     // correction for every placement, at the same latency (no stages in
     // series). FFT spectral bands stay a linear-phase stage after it, as in
     // Zero latency. Changing to or from Natural is a path change (B5's dip).
-    static constexpr int correctorUnitsPerBlock = 8000;   // a design of 8 bands in about 7 blocks of 64 at 48 kHz (Proposed)
+    static constexpr int correctorUnitsPerBlock = 8000;   // warming up: a design of 8 bands in about 7 blocks of 64 at 48 kHz (Proposed)
+    static constexpr int correctorPlayUnitsPerBlock = 2000;   // playing (a band moving, a knob turned): a quarter of that (Claude)
 
     /** Natural phase plays now. Any thread. */
     bool isNaturalPlaying() const noexcept  { return naturalPlaying.load (std::memory_order_relaxed); }
@@ -508,7 +509,9 @@ private:
     };
 
     PathConfig wantedPath (int numChannels) const noexcept;
-    void startPath (const PathConfig& config, int numChannels, bool immediately) noexcept;
+    // designAtOnce false (the audio thread): Natural's correction starts as a
+    // plain delay and fades in when designed, in steps.
+    void startPath (const PathConfig& config, int numChannels, bool immediately, bool designAtOnce = true) noexcept;
     void syncEngine (dsp::LinearPhaseFilter& engine, int numChannels, bool stageOnly) noexcept;
     void spectralRange (int index, double& low, double& high) const noexcept;
     double bandThreshold (Slot& slot, int index, const float* const* source, int numSource, int numSamples,
