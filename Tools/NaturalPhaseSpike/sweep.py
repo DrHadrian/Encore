@@ -18,7 +18,7 @@ def job(args):
             for Dms in Ds:
                 D=int(round(Dms*fs/1000)); Mx=M*max(1,fs//48000)
                 fmax=0.5*(20000+fs/2) if fs<60000 else 0.9*fs/2
-                t=corr.design_wls(Hd,Ha,fs,D,K=(min(D-64,144) if os.environ.get('KMODE')=='block' else None),M=Mx,floor_db=float(os.environ.get('DFLOOR','-52')),wmin=float(os.environ.get('WMIN','1e-5'))) if os.environ.get('WLS') else corr.design_fir(Hd,Ha,fs,D,M=Mx,fmax=fmax)
+                t=corr.design_wls(Hd,Ha,fs,D,after=(int(float(os.environ['AFTER'])*D) if os.environ.get('AFTER') else None),K=(min(D-64,144) if os.environ.get('KMODE')=='block' else None),M=Mx,floor_db=float(os.environ.get('DFLOOR','-52')),wmin=float(os.environ.get('WMIN','1e-5'))) if os.environ.get('WLS') else corr.design_fir(Hd,Ha,fs,D,M=Mx,fmax=fmax)
                 m,p,*_=corr.eval_err(t,Hd,Ha,fs,D,n=700,floor_db=grid.FLOOR_DB)
                 r=res[Dms]
                 if m>r[0] or p>r[1]: r[2]=(round(f),g,q)

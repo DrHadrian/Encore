@@ -27,5 +27,6 @@ python3 approach_b.py                                                           
 DFLOOR=-46 WMIN=1e-3 WLS=1 BASE=mzt python3 sweep.py 0.5,1,2,3 44100,48000,96000 18 1024      # C
 DFLOOR=-46 WMIN=1e-3 WLS=1 BASE=mzt python3 sweep.py 1,3 44100,48000 30 1024                  # C at ±30 dB
 KMODE=block DFLOOR=-46 WMIN=1e-3 WLS=1 BASE=mzt python3 sweep.py 2,2.5,3 44100,48000,96000,192000 18 1024
+AFTER=2 DFLOOR=-46 WMIN=1e-3 WLS=1 BASE=mzt python3 sweep.py 1 44100,48000,96000 18 1024        # C at 1 ms, longer after the peak
 python3 plots.py && python3 plot_nyq.py
 ```

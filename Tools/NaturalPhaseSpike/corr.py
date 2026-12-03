@@ -45,12 +45,13 @@ def eval_err(taps,Hd,Ha,fs,D,top=20000.0,floor_db=-40.0,n=1500):
 SMOOTH=False
 import os as _os
 CAP=float(_os.environ.get("CAP","8"))
-def design_wls(Hd,Ha,fs,D,M=1024,ftop=20000.0,floor_db=-46.0,wmin=1e-3,L=None,K=None):
+def design_wls(Hd,Ha,fs,D,M=1024,ftop=20000.0,floor_db=-46.0,wmin=1e-3,L=None,K=None,after=None):
     """Correction FIR by weighted least squares: weight 1 where the analog curve is above floor_db
     (up to ftop), wmin elsewhere. Normal equations are Toeplitz (Levinson)."""
     from scipy.linalg import solve_toeplitz
     if K is None: K=D
-    n=2*K+1; s0=D-K
+    if after is None: after=K
+    n=K+after+1; s0=D-K
     k=np.arange(M); fr=np.minimum(k,M-k)*fs/M; fr[0]=1e-3
     half=np.arange(M//2+1)*fs/M; half[0]=1e-3
     R=Hd.R(half) if hasattr(Hd,'R') else Ha(half)/Hd(half)
