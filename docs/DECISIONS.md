@@ -1375,7 +1375,7 @@ plays its own sound; it was Zero latency until now. The Studio EQ stays
   before "Quality to Live", only when the block plays Natural (0068).
 - **CPU** (Windows CI Release, 48 kHz / 64, average · worst callback):
   - Natural, 8 bands, stereo: 1.12 % · 2.3 % (target 1.5 %; Zero latency
-    0.69 %).
+    0.70 %).
   - With 2 dynamic: 1.70 % · 6.2 % (Zero latency 0.87 %).
   - Left + Mid + Side: 1.24 % · 7.1 %.
   - One dynamic band over the same band static: +0.44 % (Zero latency
