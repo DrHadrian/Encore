@@ -75,6 +75,14 @@ public:
         "b01Mode": "Spectral", "b01Range": -4, "b01Thresh": -61, "b01Attack": 5, "b01Release": 80, "spectralMethod": "FFT" })";
     static constexpr double studioEqLinearTargetPercent = 3.0, studioEqSpectralTargetPercent = 2.0;
 
+    // R1's targets (docs/research/natural-phase.md, Proposed): Natural phase,
+    // 8 bands, stereo <= 1.5 %; each dynamic band no more than in Zero
+    // latency + 0.4 %.
+    static constexpr const char* studioEqOneStaticNatural = R"({ "b01Used": 1, "b01Freq": 5500, "b01Q": 2, "b01Gain": -2, "phase": "Natural phase" })";
+    static constexpr const char* studioEqOneDynamicNatural = R"({ "b01Used": 1, "b01Freq": 5500, "b01Q": 2, "b01Gain": -2,
+        "b01Mode": "Dynamic", "b01Range": -4, "b01Thresh": -61, "b01Attack": 5, "b01Release": 80, "phase": "Natural phase" })";
+    static constexpr double studioEqNaturalTargetPercent = 1.5, studioEqNaturalDynamicExtraPercent = 0.4;
+
     struct Line
     {
         juce::String name;
@@ -163,6 +171,14 @@ public:
         const auto linearHighText = eq8With (R"("phase": "Linear phase", "linearQuality": "High")");
         const auto linearDynamicText = eq8With (R"("phase": "Linear phase", "linearQuality": "Medium", "b03Mode": "Dynamic", "b03Range": -4, "b03Thresh": -61, "b05Mode": "Dynamic", "b05Range": -4, "b05Thresh": -61)");
         const auto linearTwoStageText = eq8With (R"("phase": "Linear phase", "linearQuality": "Medium", "b03Place": "Mid", "b05Place": "Side")");
+        const auto zeroDynamicText = eq8With (R"("b03Mode": "Dynamic", "b03Range": -4, "b03Thresh": -61, "b05Mode": "Dynamic", "b05Range": -4, "b05Thresh": -61)");
+        const auto naturalText = eq8With (R"("phase": "Natural phase")");
+        const auto naturalDynamicText = eq8With (R"("phase": "Natural phase", "b03Mode": "Dynamic", "b03Range": -4, "b03Thresh": -61, "b05Mode": "Dynamic", "b05Range": -4, "b05Thresh": -61)");
+        const auto naturalPlacedText = eq8With (R"("phase": "Natural phase", "b02Place": "Left", "b03Place": "Mid", "b05Place": "Side")");
+        const auto* zeroDynamic = zeroDynamicText.toRawUTF8();
+        const auto* natural8 = naturalText.toRawUTF8();
+        const auto* naturalDynamic = naturalDynamicText.toRawUTF8();
+        const auto* naturalPlaced = naturalPlacedText.toRawUTF8();
         const auto* linearLow = linearLowText.toRawUTF8();
         const auto* linearMedium = linearMediumText.toRawUTF8();
         const auto* linearHigh = linearHighText.toRawUTF8();
@@ -214,6 +230,12 @@ public:
             { "studioEq: one static bell (spectral's), stereo", "studioEq", studioEqSpectralStatic, true },
             { "studioEq: one Spectral bell, Sub-bands, stereo", "studioEq", studioEqSpectralSub, true },
             { "studioEq: one Spectral bell, FFT, stereo",   "studioEq",    studioEqSpectralFft, true },
+            { "studioEq: 8 bands, 2 dynamic, stereo",       "studioEq",    zeroDynamic, true },
+            { "studioEq: Natural, 8 bands, stereo",         "studioEq",    natural8, true, studioEqNaturalTargetPercent },
+            { "studioEq: Natural, 8 bands, 2 dynamic, stereo", "studioEq", naturalDynamic, true },
+            { "studioEq: Natural, 8 bands, Left + Mid + Side, stereo", "studioEq", naturalPlaced, true },
+            { "studioEq: one static bell, Natural, stereo", "studioEq",    studioEqOneStaticNatural, true },
+            { "studioEq: one dynamic bell (Auto), Natural, stereo", "studioEq", studioEqOneDynamicNatural, true },
             { "eq (today's EQ, for comparison)",            "eq",          R"({ "bass": 3, "mid": -3, "treble": 2 })", false },
             { "gate (today's gate, for comparison)",        "gate",        "{}", false },
             { "delay (today's delay, for comparison)",      "delay",       "{}", false },
@@ -266,6 +288,14 @@ public:
         targets << "Studio EQ, Linear phase, 8 bands, stereo: Low " << juce::String (percentOf["studioEq: Linear Low, 8 bands, stereo"], 2)
                 << " %, High " << juce::String (percentOf["studioEq: Linear High, 8 bands, stereo"], 2) << " %, L/R + M/S stages (Medium) "
                 << juce::String (percentOf["studioEq: Linear Medium, L/R + M/S stages, stereo"], 2) << " % (report only)\n";
+        // R1: each dynamic band in Natural, against the same in Zero latency.
+        const auto naturalDynamicShare = percentOf["studioEq: one dynamic bell (Auto), Natural, stereo"] - percentOf["studioEq: one static bell, Natural, stereo"];
+        targets << "Target: studioEq: one dynamic band in Natural <= Zero latency's + " << juce::String (studioEqNaturalDynamicExtraPercent, 1)
+                << " % (stereo): " << juce::String (naturalDynamicShare, 2) << " % against " << juce::String (dynamicShare, 2) << " %, "
+                << (naturalDynamicShare <= dynamicShare + studioEqNaturalDynamicExtraPercent ? "within the target" : "OVER THE TARGET") << "\n";
+        targets << "Studio EQ, Natural phase: 8 bands, 2 dynamic " << juce::String (percentOf["studioEq: Natural, 8 bands, 2 dynamic, stereo"], 2)
+                << " % (Zero latency " << juce::String (percentOf["studioEq: 8 bands, 2 dynamic, stereo"], 2) << " %); Left + Mid + Side "
+                << juce::String (percentOf["studioEq: Natural, 8 bands, Left + Mid + Side, stereo"], 2) << " % (report only)\n";
         targets << "Studio EQ: 8 bands with 4 dynamic, Mid/Side, Soft at Live, stereo: "
                 << juce::String (percentOf["studioEq: 8 bands (4 dynamic, M/S), Soft, Live, stereo"], 2) << " % (report only)\n";
 
