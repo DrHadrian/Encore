@@ -910,5 +910,6 @@ namespace motion
 
 // The amp faces' and the amp builder's tokens (theme::amp) are in EncoreAmpTheme.h:
 // only the files that draw amps include it, so tuning an amp doesn't rebuild the whole UI.
+// The FX Units' tokens (theme::fx) are in EncoreFxTheme.h, the same way.
 
 } // namespace encore::theme

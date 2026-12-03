@@ -1,0 +1,546 @@
+{
+ "size": [
+  160,
+  210
+ ],
+ "note": "G7 (Pedal EQ) face: everything live, in CSS px at 1x from the face's top-left (the Pedal component's 160 x 210 box). The block stage draws the face at 1.8 (288 x 378) or smaller to fit (scale = min(1.8, (stage content height - 20 - 116 when the curve shows) / 210)); the chain tile at 0.4 (64 x 84). Art: Resources/ui/fx/g7/ (4x, see PEDAL-EQ-LAYERS.md). Layer order, bottom to top: shadow, body, print, slide switches, caps, LEDs, treadle frame.",
+ "scale": {
+  "blockStage": 1.8,
+  "chainTile": 0.4,
+  "artDensity": 4
+ },
+ "faders": [
+  {
+   "id": "g100",
+   "name": "100 Hz",
+   "x": 25.75,
+   "travel": {
+    "top_plus15dB": 52.44,
+    "zero": 85.0,
+    "bottom_minus15dB": 117.56,
+    "pxPerDb": 2.1707
+   },
+   "capCentreY": "85 - dB / 15 * 32.56",
+   "cap": {
+    "w": 19,
+    "h": 16,
+    "drawAt": "(x - 9.5, capCentreY - 8)",
+    "image": "geq_cap_white.png (geq_cap_blue.png on an expression pedal)"
+   },
+   "slot": {
+    "x": 24.95,
+    "y": 45.5,
+    "w": 1.6,
+    "h": 79.0
+   },
+   "hit": {
+    "x": 18.55,
+    "y": 42.0,
+    "w": 14.4,
+    "h": 86.0
+   },
+   "label": {
+    "text": "100",
+    "cx": 25.75,
+    "top": 34.2,
+    "print": true
+   }
+  },
+  {
+   "id": "g200",
+   "name": "200 Hz",
+   "x": 41.25,
+   "travel": {
+    "top_plus15dB": 52.44,
+    "zero": 85.0,
+    "bottom_minus15dB": 117.56,
+    "pxPerDb": 2.1707
+   },
+   "capCentreY": "85 - dB / 15 * 32.56",
+   "cap": {
+    "w": 19,
+    "h": 16,
+    "drawAt": "(x - 9.5, capCentreY - 8)",
+    "image": "geq_cap_white.png (geq_cap_blue.png on an expression pedal)"
+   },
+   "slot": {
+    "x": 40.45,
+    "y": 45.5,
+    "w": 1.6,
+    "h": 79.0
+   },
+   "hit": {
+    "x": 34.05,
+    "y": 42.0,
+    "w": 14.4,
+    "h": 86.0
+   },
+   "label": {
+    "text": "200",
+    "cx": 41.25,
+    "top": 34.2,
+    "print": true
+   }
+  },
+  {
+   "id": "g400",
+   "name": "400 Hz",
+   "x": 56.75,
+   "travel": {
+    "top_plus15dB": 52.44,
+    "zero": 85.0,
+    "bottom_minus15dB": 117.56,
+    "pxPerDb": 2.1707
+   },
+   "capCentreY": "85 - dB / 15 * 32.56",
+   "cap": {
+    "w": 19,
+    "h": 16,
+    "drawAt": "(x - 9.5, capCentreY - 8)",
+    "image": "geq_cap_white.png (geq_cap_blue.png on an expression pedal)"
+   },
+   "slot": {
+    "x": 55.95,
+    "y": 45.5,
+    "w": 1.6,
+    "h": 79.0
+   },
+   "hit": {
+    "x": 49.55,
+    "y": 42.0,
+    "w": 14.4,
+    "h": 86.0
+   },
+   "label": {
+    "text": "400",
+    "cx": 56.75,
+    "top": 34.2,
+    "print": true
+   }
+  },
+  {
+   "id": "g800",
+   "name": "800 Hz",
+   "x": 72.25,
+   "travel": {
+    "top_plus15dB": 52.44,
+    "zero": 85.0,
+    "bottom_minus15dB": 117.56,
+    "pxPerDb": 2.1707
+   },
+   "capCentreY": "85 - dB / 15 * 32.56",
+   "cap": {
+    "w": 19,
+    "h": 16,
+    "drawAt": "(x - 9.5, capCentreY - 8)",
+    "image": "geq_cap_white.png (geq_cap_blue.png on an expression pedal)"
+   },
+   "slot": {
+    "x": 71.45,
+    "y": 45.5,
+    "w": 1.6,
+    "h": 79.0
+   },
+   "hit": {
+    "x": 65.05,
+    "y": 42.0,
+    "w": 14.4,
+    "h": 86.0
+   },
+   "label": {
+    "text": "800",
+    "cx": 72.25,
+    "top": 34.2,
+    "print": true
+   }
+  },
+  {
+   "id": "g1k6",
+   "name": "1.6 kHz",
+   "x": 87.75,
+   "travel": {
+    "top_plus15dB": 52.44,
+    "zero": 85.0,
+    "bottom_minus15dB": 117.56,
+    "pxPerDb": 2.1707
+   },
+   "capCentreY": "85 - dB / 15 * 32.56",
+   "cap": {
+    "w": 19,
+    "h": 16,
+    "drawAt": "(x - 9.5, capCentreY - 8)",
+    "image": "geq_cap_white.png (geq_cap_blue.png on an expression pedal)"
+   },
+   "slot": {
+    "x": 86.95,
+    "y": 45.5,
+    "w": 1.6,
+    "h": 79.0
+   },
+   "hit": {
+    "x": 80.55,
+    "y": 42.0,
+    "w": 14.4,
+    "h": 86.0
+   },
+   "label": {
+    "text": "1.6K",
+    "cx": 87.75,
+    "top": 34.2,
+    "print": true
+   }
+  },
+  {
+   "id": "g3k2",
+   "name": "3.2 kHz",
+   "x": 103.25,
+   "travel": {
+    "top_plus15dB": 52.44,
+    "zero": 85.0,
+    "bottom_minus15dB": 117.56,
+    "pxPerDb": 2.1707
+   },
+   "capCentreY": "85 - dB / 15 * 32.56",
+   "cap": {
+    "w": 19,
+    "h": 16,
+    "drawAt": "(x - 9.5, capCentreY - 8)",
+    "image": "geq_cap_white.png (geq_cap_blue.png on an expression pedal)"
+   },
+   "slot": {
+    "x": 102.45,
+    "y": 45.5,
+    "w": 1.6,
+    "h": 79.0
+   },
+   "hit": {
+    "x": 96.05,
+    "y": 42.0,
+    "w": 14.4,
+    "h": 86.0
+   },
+   "label": {
+    "text": "3.2K",
+    "cx": 103.25,
+    "top": 34.2,
+    "print": true
+   }
+  },
+  {
+   "id": "g6k4",
+   "name": "6.4 kHz",
+   "x": 118.75,
+   "travel": {
+    "top_plus15dB": 52.44,
+    "zero": 85.0,
+    "bottom_minus15dB": 117.56,
+    "pxPerDb": 2.1707
+   },
+   "capCentreY": "85 - dB / 15 * 32.56",
+   "cap": {
+    "w": 19,
+    "h": 16,
+    "drawAt": "(x - 9.5, capCentreY - 8)",
+    "image": "geq_cap_white.png (geq_cap_blue.png on an expression pedal)"
+   },
+   "slot": {
+    "x": 117.95,
+    "y": 45.5,
+    "w": 1.6,
+    "h": 79.0
+   },
+   "hit": {
+    "x": 111.55,
+    "y": 42.0,
+    "w": 14.4,
+    "h": 86.0
+   },
+   "label": {
+    "text": "6.4K",
+    "cx": 118.75,
+    "top": 34.2,
+    "print": true
+   }
+  },
+  {
+   "id": "level",
+   "name": "Level",
+   "x": 134.25,
+   "travel": {
+    "top_plus15dB": 52.44,
+    "zero": 85.0,
+    "bottom_minus15dB": 117.56,
+    "pxPerDb": 2.1707
+   },
+   "capCentreY": "85 - dB / 15 * 32.56",
+   "cap": {
+    "w": 19,
+    "h": 16,
+    "drawAt": "(x - 9.5, capCentreY - 8)",
+    "image": "geq_cap_amber.png"
+   },
+   "slot": {
+    "x": 133.45,
+    "y": 45.5,
+    "w": 1.6,
+    "h": 79.0
+   },
+   "hit": {
+    "x": 127.05,
+    "y": 42.0,
+    "w": 14.4,
+    "h": 86.0
+   },
+   "label": {
+    "text": "LEVEL",
+    "cx": 134.25,
+    "top": 34.2,
+    "print": true
+   }
+  }
+ ],
+ "switches": [
+  {
+   "id": "qMode",
+   "name": "Q",
+   "x": 15,
+   "y": 9,
+   "w": 9,
+   "h": 15,
+   "positions": {
+    "up": "Classic",
+    "down": "Wide"
+   },
+   "images": {
+    "up": "geq_slide_up.png",
+    "down": "geq_slide_down.png"
+   },
+   "hit": {
+    "x": 13,
+    "y": 5,
+    "w": 36,
+    "h": 22
+   },
+   "click": "toggles",
+   "keys": "Space toggles; Up = Classic, Down = Wide",
+   "hover": "hit area 6 % lighter",
+   "focus": "2 px #4C8DF6 ring round the hit area, 1 px out (at face scale: 1.2 px at 1.8 in the targets' drawing)"
+  },
+  {
+   "id": "input",
+   "name": "Input",
+   "x": 136,
+   "y": 9,
+   "w": 9,
+   "h": 15,
+   "positions": {
+    "up": "Boost +6 dB",
+    "mid": "Normal",
+    "down": "Pad -6 dB"
+   },
+   "images": {
+    "up": "geq_slide_up.png",
+    "mid": "geq_slide_mid.png",
+    "down": "geq_slide_down.png"
+   },
+   "hit": {
+    "x": 111,
+    "y": 5,
+    "w": 36,
+    "h": 22
+   },
+   "click": "upper half: one step up; lower half: one step down",
+   "keys": "Up / Down one step",
+   "hover": "hit area 6 % lighter",
+   "focus": "2 px #4C8DF6 ring round the hit area, 1 px out (at face scale: 1.2 px at 1.8 in the targets' drawing)"
+  }
+ ],
+ "leds": [
+  {
+   "id": "power",
+   "cx": 80.0,
+   "cy": 17.0,
+   "lensR": 2.6,
+   "bezelR": 4.2,
+   "image": {
+    "on": "geq_led_red_on.png",
+    "off": "geq_led_red_off.png",
+    "w": 46,
+    "h": 46,
+    "drawAt": [
+     57,
+     -6
+    ]
+   },
+   "lit": "block on"
+  },
+  {
+   "id": "hot",
+   "cx": 104.0,
+   "cy": 14.0,
+   "lensR": 1.8,
+   "bezelR": 3.0,
+   "image": {
+    "on": "geq_led_amber_on.png",
+    "off": "geq_led_amber_off.png",
+    "w": 36,
+    "h": 36,
+    "drawAt": [
+     86,
+     -4
+    ]
+   },
+   "lit": "block on and PedalEqBlock::isHot() (more than 1 dB of gain reduction, held 300 ms)",
+   "label": {
+    "text": "HOT",
+    "cx": 104.0,
+    "top": 18.4,
+    "print": true
+   },
+   "tooltip": "HOT: the pedal is clipping (more than 1 dB). Block stage only: no tooltip on gear inside a chain tile"
+  }
+ ],
+ "treadle": {
+  "hit": {
+   "x": 0,
+   "y": 131,
+   "w": 160,
+   "h": 79
+  },
+  "hingeY": 131,
+  "plate": {
+   "x": 0.6,
+   "y": 133,
+   "w": 158.8,
+   "h": 76.6,
+   "radius": 9.6
+  },
+  "rubber": {
+   "x": 14,
+   "y": 168,
+   "w": 132,
+   "h": 31,
+   "radius": 3
+  },
+  "frames": {
+   "images": [
+    "geq_treadle_strip.png (resting render, used from release on)",
+    "geq_treadle_down_strip.png (pressed render, used while held)"
+   ],
+   "frameRect": {
+    "x": 0,
+    "y": 128,
+    "w": 160,
+    "h": 84
+   },
+   "count": 21,
+   "angleOfFrame": "+1.0 - 0.5 * k degrees (k = 0..20), so frame 2 is flat (0 deg) and frame 20 is -9 deg",
+   "perspectivePx": 220
+  },
+  "press": {
+   "down": "pressed strip, angle 0 -> -9 deg in 55 ms, ease-in (cubic-bezier 0.42, 0, 1, 1)",
+   "release": "resting strip, angle -9 -> 0 deg in 160 ms, cubic-bezier(0.3, 1.6, 0.5, 1): overshoots to +1.0 deg at 78 ms, settles at 160 ms",
+   "toggle": "on release (pointer up inside), or Enter / Space",
+   "cancel": "pointer leaves while held: release animation, no toggle"
+  },
+  "printOnTreadle": "in the frames (wordmark 37.6 x 6.5 at y 138, G7 11 px ExtraBold at y 146, GRAPHIC EQUALIZER 5.4 px Bold, tracked 0.22 em, at y 158.5)",
+  "focusRing": "2 px #4C8DF6 round the plate, 1 px out, radius 10.6",
+  "tooltip": "G7 on/off"
+ },
+ "layers": [
+  {
+   "file": "geq_shadow.png",
+   "w": 224,
+   "h": 274,
+   "drawAt": [
+    -32,
+    -32
+   ],
+   "state": "always"
+  },
+  {
+   "file": "geq_body.png",
+   "w": 160,
+   "h": 210,
+   "drawAt": [
+    0,
+    0
+   ],
+   "state": "always"
+  },
+  {
+   "file": "geq_print.png",
+   "w": 160,
+   "h": 210,
+   "drawAt": [
+    0,
+    0
+   ],
+   "state": "always"
+  },
+  {
+   "file": "geq_slide_*.png",
+   "w": 9,
+   "h": 15,
+   "drawAt": "switches[].x,y",
+   "state": "switch position"
+  },
+  {
+   "file": "geq_cap_*.png",
+   "w": 19,
+   "h": 16,
+   "drawAt": "faders[].cap",
+   "state": "value"
+  },
+  {
+   "file": "geq_led_*.png",
+   "drawAt": "leds[].image",
+   "state": "lit / unlit"
+  },
+  {
+   "file": "geq_treadle_strip.png / geq_treadle_down_strip.png",
+   "w": 160,
+   "h": 84,
+   "drawAt": [
+    0,
+    128
+   ],
+   "state": "frame by angle"
+  }
+ ],
+ "curve": {
+  "area": {
+   "w": 600,
+   "h": 104,
+   "note": "a well above the pedal, centred, 12 px gap; hidden with the header's Curve button (per computer)"
+  },
+  "x": "600 * log(f / 20) / log(1000)  (20 Hz .. 20 kHz)",
+  "y": "52 - clamp(dB, -15, 15) / 15 * 46",
+  "dB": "Input (-6 / 0 / +6) + the seven bands (getBandDesigns + dsp::responseDb) + Level",
+  "points": {
+   "count": 7,
+   "at": "band frequency, y of (band gain + Level + Input)",
+   "dot": 11,
+   "colour": "#C7CACD (hover and drag #FFFFFF); on an expression pedal #6EA5FA (hover and drag #A9CBFF)",
+   "ring": "0 0 0 1px #0A0A0B, 0 1px 2px rgba(0,0,0,.7)",
+   "grab": "26 px (mouse), 44 px (touch)",
+   "focus": "ring 2 px #4C8DF6, 3 px out"
+  },
+  "gridLines": "at 100, 200, 400, 800, 1.6k, 3.2k, 6.4k; labels 9.5 px #8C8C93 at bottom 3, x + 3",
+  "rangeLabel": "±15 dB, top right, 9.5 px #8C8C93",
+  "readout": "while dragging: \"800 Hz · +7.5 dB · EXP 2\" at top 6, x = point + 10 (max 500), 10.5 px #F2F2F4 on rgba(35,35,39,.98), 1 px #3A3A3F, radius 5"
+ },
+ "faderBehaviour": {
+  "step": 0.1,
+  "catchAt0dB": "within +/-0.3 dB while dragging",
+  "doubleClick": "0 dB",
+  "keys": "Up/Down 0.5 dB, Shift 0.1 dB, Page Up/Down 3 dB, Delete 0 dB",
+  "range": "+/-15 dB",
+  "tooltip": "Drag (catches at 0 dB) · double-click for 0 dB · ↑ ↓ 0.5 dB, Shift 0.1 dB, Page up/down 3 dB, Delete 0 dB. Right-click to assign an expression pedal",
+  "rightClick": "the app's expression menu (BlockPanel::KnobMenu); the same on the band's curve point"
+ },
+ "off": {
+  "look": "the whole face (all layers but the shadow) drawn at brightness 0.55, saturation 0.7; LEDs unlit",
+  "chip": "OFF chip on the chain tile only"
+ }
+}

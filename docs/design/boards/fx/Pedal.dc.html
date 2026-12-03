@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Encore — Pedal component (with Pedal EQ and Studio EQ)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=Pacifico&amp;family=Righteous&amp;family=Share+Tech+Mono&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+.shell{position:absolute;inset:0;isolation:isolate;box-sizing:border-box;box-shadow:inset 0 2px 1px rgba(255,255,255,0.45),inset 0 -5px 7px rgba(0,0,0,0.38),inset 2px 0 2px rgba(255,255,255,0.12),inset -2px 0 3px rgba(0,0,0,0.25),0 1px 0 rgba(0,0,0,0.9),0 10px 14px -4px rgba(0,0,0,0.75),0 24px 30px -12px rgba(0,0,0,0.6)}
+.shell::before{content:'';position:absolute;inset:0;border-radius:inherit;background-image:url(/_blob/26d65c6dfce048adf8d7b29989ffc0e7);background-size:96px 96px;mix-blend-mode:overlay;z-index:-1;pointer-events:none}
+.shell::after{content:'';position:absolute;inset:0;border-radius:inherit;background:linear-gradient(162deg,rgba(255,255,255,0.34) 0%,rgba(255,255,255,0.07) 22%,rgba(255,255,255,0) 40%,rgba(0,0,0,0) 62%,rgba(0,0,0,0.32) 100%);z-index:-1;pointer-events:none}
+.silver{background:url(/_blob/1e55044e07776080f984aad0d4981768) 0 0/256px 64px,#c9ccd0}
+.darkmetal{background:url(/_blob/140256cc0ac1f386c6a8b1af2fcedc78) 0 0/256px 64px,#7a7e83}
+.graphite{background:linear-gradient(180deg,rgba(20,21,24,0.55),rgba(20,21,24,0.7)),url(/_blob/140256cc0ac1f386c6a8b1af2fcedc78) 0 0/256px 64px,#3a3c40}
+.knob{display:block;filter:drop-shadow(0 4px 3px rgba(0,0,0,0.55)) drop-shadow(0 1px 1px rgba(0,0,0,0.7))}
+.screw{position:absolute;width:9px;height:9px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#ffffff,#a5a9ae 45%,#4a4d52);box-shadow:0 1px 1px rgba(0,0,0,0.7)}
+.screw::after{content:'';position:absolute;left:1px;right:1px;top:4px;height:1px;background:#3a3d41;transform:rotate(30deg)}
+.print{text-shadow:0 1px 0 rgba(255,255,255,0.18),0 -1px 0 rgba(0,0,0,0.25)}
+.silkw{position:absolute;font-family:Inter,sans-serif;font-weight:600;letter-spacing:0.08em;color:#E9ECE6;white-space:nowrap;text-shadow:0 -0.3px 0 rgba(0,0,0,0.35)}
+.silk{position:absolute;font-family:Inter,sans-serif;font-weight:600;letter-spacing:0.08em;color:#1B1C1F;white-space:nowrap;text-shadow:0 0.3px 0 rgba(255,255,255,0.25)}
+.mini{position:relative;width:8px;height:12px;border-radius:2px;background:linear-gradient(180deg,#1a1b1d,#3a3c40);box-shadow:inset 0 1px 1px rgba(0,0,0,0.8),0 1px 0 rgba(255,255,255,0.3)}
+.mini i{position:absolute;left:2px;width:4px;height:6px;border-radius:2px;background:linear-gradient(180deg,#ffffff,#b9bcc0 50%,#7d8186);box-shadow:0 1px 1px rgba(0,0,0,0.7)}
+</style>
+</helmet>
+<div style="width: 160px; height: 210px; position: relative; font-family: Inter, sans-serif; filter: {{filter}}">
+
+  <sc-if value="{{isDrive}}" hint-placeholder-val="{{ false }}">
+    <div class="shell" style="border-radius: 14px; border: 1px solid #0f2a17; background: radial-gradient(ellipse at 30% 15%, #4cbb6c, #2a8545 45%, #175a2b); display: flex; flex-direction: column; align-items: center; padding: 10px 12px 12px">
+      <span style="width: 10px; height: 10px; border-radius: 50%; background: {{ledRed}}; box-shadow: inset 0 1px 2px rgba(255,255,255,0.7), 0 0 0 2px #1a1a1a, 0 0 0 3px #a0a4a8, {{glowRed}}"></span>
+      <div style="display: flex; justify-content: space-between; width: 100%; margin-top: 4px">
+        <span style="display: flex; flex-direction: column; align-items: center; gap: 1px">
+          <span style="width: 44px; height: 44px; position: relative; display: block"><img class="knob" src="/_blob/564723dc4b215add31e18965b23d0930" alt="" style="width: 44px; height: 44px"><span style="position: absolute; inset: 0; transform: rotate(20deg)"><span style="position: absolute; left: 21px; top: 4px; width: 2px; height: 12px; background: #3a2a1a; border-radius: 1px"></span></span></span>
+          <span style="font-family: Pacifico, cursive; font-size: 13px; color: #f4ecd6; text-shadow: 0 1px 1px rgba(0,0,0,0.4)">drive</span>
+        </span>
+        <span style="display: flex; flex-direction: column; align-items: center; gap: 1px">
+          <span style="width: 44px; height: 44px; position: relative; display: block"><img class="knob" src="/_blob/564723dc4b215add31e18965b23d0930" alt="" style="width: 44px; height: 44px"><span style="position: absolute; inset: 0; transform: rotate(-25deg)"><span style="position: absolute; left: 21px; top: 4px; width: 2px; height: 12px; background: #3a2a1a; border-radius: 1px"></span></span></span>
+          <span style="font-family: Pacifico, cursive; font-size: 13px; color: #f4ecd6; text-shadow: 0 1px 1px rgba(0,0,0,0.4)">level</span>
+        </span>
+      </div>
+      <div style="margin-top: 2px; font-family: Pacifico, cursive; font-size: 25px; line-height: 1.15; color: #f7f0dc; text-shadow: 0 2px 0 rgba(0,0,0,0.25), 0 0 1px rgba(0,0,0,0.4)">Overdrive</div>
+      <span style="flex-grow: 1"></span>
+      <img class="knob" src="/_blob/11bfe5aca4b6644914dcdf90bde3fb0c" alt="" style="width: 48px; height: 48px">
+    </div>
+  </sc-if>
+
+  <sc-if value="{{isDelay}}" hint-placeholder-val="{{ false }}">
+    <div class="shell silver" style="border-radius: 8px; border: 1px solid #5a5e63; padding: 9px; display: flex; flex-direction: column; gap: 6px">
+      <div style="height: 58px; border-radius: 4px; background: radial-gradient(ellipse at 30% 0%, #9be35e, #5fae2e 55%, #3f8a1a); box-shadow: inset 0 2px 1px rgba(255,255,255,0.45), inset 0 -2px 4px rgba(0,0,0,0.35), 0 0 0 1px #2a5a12; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px">
+        <span style="width: 40px; height: 20px; border-radius: 3px; background: linear-gradient(180deg, #ff6a5e 0, #d93a2e 45%, #7e140c 50%, #a01c13 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,0.5), 0 0 0 2px #1a1a1a, 0 3px 4px rgba(0,0,0,0.6)"></span>
+        <span style="font-size: 8px; font-weight: 800; letter-spacing: 0.06em; color: #12300a">NORM · REVERSE</span>
+      </div>
+      <div class="print" style="padding: 3px 0; text-align: center; font-size: 15px; font-weight: 800; letter-spacing: 0.08em; color: #1a1a1a">TAPE ECHO</div>
+      <div style="flex-grow: 1; border-radius: 4px; background: radial-gradient(ellipse at 30% 0%, #9be35e, #5fae2e 55%, #3f8a1a); box-shadow: inset 0 2px 1px rgba(255,255,255,0.45), inset 0 -2px 4px rgba(0,0,0,0.35), 0 0 0 1px #2a5a12; display: flex; flex-direction: column; align-items: center; justify-content: space-evenly">
+        <span style="width: 10px; height: 10px; border-radius: 50%; background: {{ledRed}}; box-shadow: inset 0 1px 2px rgba(255,255,255,0.7), 0 0 0 2px #1a1a1a, 0 0 0 3px #a0a4a8, {{glowRed}}"></span>
+        <img class="knob" src="/_blob/11bfe5aca4b6644914dcdf90bde3fb0c" alt="" style="width: 46px; height: 46px">
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{isGate}}" hint-placeholder-val="{{ false }}">
+    <div class="shell" style="border-radius: 10px; border: 1px solid #111; background: radial-gradient(ellipse at 30% 10%, #4a4b4f, #2c2d30 50%, #1b1c1e); padding: 12px; display: flex; flex-direction: column; align-items: center">
+      <span style="width: 46px; height: 46px; position: relative; display: block"><img class="knob" src="/_blob/fcedbb37cd77ecddf6fd327767cb9fc9" alt="" style="width: 46px; height: 46px"><span style="position: absolute; inset: 0; transform: rotate(-20deg)"><span style="position: absolute; left: 22px; top: 2px; width: 2px; height: 10px; background: #f2c21b; border-radius: 1px"></span></span></span>
+      <span style="margin-top: 3px; font-size: 9px; font-weight: 800; letter-spacing: 0.12em; color: #d9d9dc">THRESHOLD</span>
+      <div style="margin-top: 8px; width: 100%; height: 28px; background: repeating-linear-gradient(135deg, #f2c21b 0 8px, #1d1d1f 8px 16px); border-radius: 3px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.3), inset 0 -2px 3px rgba(0,0,0,0.4)"></div>
+      <div style="margin-top: 5px; font-size: 20px; font-weight: 800; letter-spacing: 0.16em; color: #f2c21b; text-shadow: 0 1px 2px rgba(0,0,0,0.6)">GATE</div>
+      <span style="width: 10px; height: 10px; border-radius: 50%; background: {{ledRed}}; box-shadow: inset 0 1px 2px rgba(255,255,255,0.7), 0 0 0 2px #0b0b0b, 0 0 0 3px #6a6d72, {{glowRed}}"></span>
+      <span style="flex-grow: 1"></span>
+      <img class="knob" src="/_blob/11bfe5aca4b6644914dcdf90bde3fb0c" alt="" style="width: 46px; height: 46px">
+    </div>
+  </sc-if>
+
+  <!-- Pedal EQ (model G7), pass 2 (26 Nov): pre-rendered like the amps (render_pedal_geq.py, same top-left light):
+       silver powder-coat die-cast body with the black slider plate, rendered fader caps and the amp's bat-handle toggles;
+       black silkscreen print in Inter caps; the Encore logo; rendered mini slide switches (Adrian preferred them to bat toggles). Layout in component px: slider plate (15,42)-(145,128),
+       slot x = 25.75 + 15.5k, 0 dB at y 85, +-15 dB = +-32.56 px; LED (80,17); treadle (pass 9) from y 131 as its own layer and a button, with the name stack on it (logo 138, G7 146, GRAPHIC EQUALIZER 158.5); no footswitch. -->
+  <sc-if value="{{isGeq}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; filter: drop-shadow(0 10px 9px rgba(0,0,0,0.6)) drop-shadow(0 2px 2px rgba(0,0,0,0.5))">
+      <img src="/_blob/aa640bb6168ac0885a5258c3c300887b" alt="" style="position: absolute; inset: 0; width: 160px; height: 210px; display: block">
+      <img src="{{qSrc}}" alt="" style="position: absolute; left: 15px; top: 9px; width: 9px; height: 15px">
+      <span class="silk" style="position: absolute; left: 27px; top: 6.5px; font-size: 4.6px; line-height: 1">CLASSIC</span>
+      <span class="silk" style="position: absolute; left: 27px; top: 14.4px; font-size: 5.4px; font-weight: 800; line-height: 1">Q</span>
+      <span class="silk" style="position: absolute; left: 27px; top: 22.2px; font-size: 4.6px; line-height: 1">WIDE</span>
+      <img src="{{inSrc}}" alt="" style="position: absolute; left: 136px; top: 9px; width: 9px; height: 15px">
+      <span class="silk" style="position: absolute; right: 27px; top: 6.5px; font-size: 4.6px; line-height: 1; text-align: right">BOOST</span>
+      <span class="silk" style="position: absolute; right: 27px; top: 14.4px; font-size: 5.4px; font-weight: 800; line-height: 1; text-align: right">INPUT</span>
+      <span class="silk" style="position: absolute; right: 27px; top: 22.2px; font-size: 4.6px; line-height: 1; text-align: right">PAD</span>
+      <img src="{{geqLedSrc}}" alt="" style="position: absolute; left: 57px; top: -6px; width: 46px; height: 46px; pointer-events: none"><img src="{{geqHotSrc}}" alt="" title="{{geqHotTip}}" style="position: absolute; left: 86px; top: -4px; width: 36px; height: 36px; pointer-events: none"><span class="silk" style="position: absolute; left: 98px; top: 18.4px; width: 12px; text-align: center; padding-left: 0.08em; font-size: 4px; font-weight: 800; letter-spacing: 0.08em; line-height: 1">HOT</span>
+      <sc-for list="{{geqLabels}}" as="l" hint-placeholder-count="8"><span class="silk" style="position: absolute; left: {{l.x}}; top: 34.2px; width: 15px; margin-left: -7.5px; text-align: center; font-size: 4.8px; line-height: 1">{{l.t}}</span></sc-for>
+      <sc-for list="{{geqScale}}" as="sc" hint-placeholder-count="3"><span class="silk" style="position: absolute; left: {{sc.x}}; top: {{sc.y}}; width: 13px; margin-left: -6.5px; text-align: center; font-size: 5.4px; letter-spacing: 0.02em; line-height: 1">{{sc.t}}</span></sc-for>
+      <sc-for list="{{geqTicks}}" as="t" hint-placeholder-count="63"><span style="position: absolute; left: {{t.x}}; top: {{t.y}}; width: {{t.w}}; height: 0.8px; margin-left: {{t.m}}; background: {{t.c}}"></span></sc-for>
+      <sc-for list="{{geqCaps}}" as="e" hint-placeholder-count="8"><img src="{{e.src}}" alt="" style="position: absolute; left: {{e.x}}; top: {{e.y}}; width: 19px; height: 16px"></sc-for>
+      <!-- pass 9 (26 Nov): the treadle is its own rendered layer and a real button: it dips while held and switches the pedal on/off on release -->
+      <sc-if value="{{interactive}}" hint-placeholder-val="{{ true }}">
+      <button type="button" aria-label="G7 on/off" aria-pressed="{{onStr}}" onPointerDown="{{tPress}}" onPointerUp="{{tRelease}}" onPointerLeave="{{tCancel}}" onClick="{{tKey}}" style="position: absolute; left: 0; top: 131px; width: 160px; height: 79px; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; overflow: visible; transform: {{tShift}}; transform-origin: 50% 0; transition: {{tTrans}}">
+        <img src="{{tSrc}}" alt="" style="position: absolute; left: 0; top: -131px; width: 160px; height: 210px; pointer-events: none; filter: {{tShadow}}">
+        <!-- Encore wordmark, inlined at a fixed 37.6 x 6.5 px (the Logo component drew it larger here) -->
+        <svg aria-hidden="true" aria-label="encore" viewBox="0 -420 2575 445" fill="currentColor" style="position: absolute; left: 61.2px; top: 7px; width: 37.6px; height: 6.5px; display: block; color: #1B1C1F"><path transform="translate(0,0)" d="M33 -181Q33 -240 62 -289Q91 -338 141.5 -366.5Q192 -395 254 -395Q314 -395 346.5 -366Q379 -337 379 -280Q379 -265 376.5 -258Q374 -251 368 -251L123 -250Q122 -241 122 -223Q122 -135 163 -83.5Q204 -32 279 -32Q307 -32 326 -39Q345 -46 376 -62L378 -63Q380 -63 382.5 -59Q385 -55 383 -53Q348 -19 310.5 -3.5Q273 12 230 12Q169 12 124.5 -15Q80 -42 56.5 -86Q33 -130 33 -181L33 -181ZM286 -271Q284 -375 218 -375Q181 -375 157 -346.5Q133 -318 125 -268L286 -271L286 -271Z"></path><path transform="translate(414,0)" d="M310 -12Q344 -12 355 -26Q366 -40 366 -81L366 -231Q366 -287 345.5 -313.5Q325 -340 281 -340Q254 -340 227 -328.5Q200 -317 178 -295L178 -81Q178 -40 189.5 -26Q201 -12 235 -12Q238 -12 238 -6Q238 0 235 0Q210 0 195 -1L138 -2L80 -1Q66 0 41 0Q38 0 38 -6Q38 -12 41 -12Q75 -12 86 -26Q97 -40 97 -81L97 -272Q97 -304 89.5 -319Q82 -334 65 -334Q50 -334 15 -319L13 -319Q9 -319 8 -324Q7 -329 9 -330L140 -394Q144 -395 147 -396Q157 -396 167 -374Q177 -352 178 -315Q250 -398 331 -398Q386 -398 416.5 -365Q447 -332 447 -274L447 -81Q447 -40 458.5 -26Q470 -12 504 -12Q507 -12 507 -6Q507 0 504 0Q479 0 464 -1L407 -2L350 -1Q335 0 310 0Q307 0 307 -6Q307 -12 310 -12L310 -12Z"></path><path transform="translate(937,0)" stroke="currentColor" stroke-width="4" stroke-linejoin="round" d="M29.1,-367.9Q14.5,-367.9 4.3,-357.4Q-5.8,-346.8 -5.8,-333.0Q-5.8,-319.2 5.5,-308.7Q16.9,-298.1 29.9,-298.1Q64.0,-298.1 64.0,-334.6Q64.0,-349.3 53.5,-358.6Q42.9,-367.9 29.1,-367.9Z"></path><path transform="translate(937,0)" stroke="currentColor" stroke-width="4" stroke-linejoin="round" d="M-5.8,-203.3Q-5.8,-187.8 4.7,-177.3Q15.3,-166.7 29.1,-166.7Q64.0,-166.7 64.0,-203.3Q64.0,-216.3 53.9,-226.8Q43.7,-237.4 29.1,-237.4Q14.5,-237.4 4.3,-226.0Q-5.8,-214.6 -5.8,-203.3Z"></path><path transform="translate(937,0)" stroke="currentColor" stroke-width="4" stroke-linejoin="round" d="M217.9,-398.0Q163.1,-398.0 125.9,-360.4Q88.7,-322.9 88.7,-270.8Q88.7,-245.0 95.8,-220.7Q102.9,-196.3 118.4,-174.3Q134.0,-152.3 149.6,-134.0Q165.1,-115.8 190.2,-97.5Q215.2,-79.2 232.1,-66.7Q249.1,-54.2 277.8,-38.6Q306.6,-23.0 319.1,-16.6Q331.6,-10.2 356.7,2.0L360.1,-8.8Q359.4,-9.5 341.8,-21.0Q324.2,-32.5 313.4,-39.6Q302.5,-46.7 281.2,-63.7Q259.9,-80.6 245.7,-95.1Q231.5,-109.7 213.5,-131.7Q195.6,-153.7 184.8,-174.6Q173.9,-195.6 166.2,-222.7Q158.4,-249.8 158.4,-276.8Q158.4,-383.1 233.5,-383.1Q258.5,-383.1 276.1,-376.7Q293.7,-370.3 301.5,-360.8Q309.3,-351.3 312.7,-344.2Q316.1,-337.1 316.1,-331.7Q316.1,-321.5 302.5,-321.5Q297.1,-321.5 289.7,-323.9Q282.2,-326.3 279.5,-326.3Q261.3,-326.3 249.1,-314.8Q236.9,-303.2 236.9,-286.3Q236.9,-266.7 251.8,-253.8Q266.7,-241.0 287.0,-241.0Q313.4,-241.0 330.3,-256.5Q347.2,-272.1 347.2,-296.5Q347.2,-341.1 309.0,-369.6Q270.7,-398.0 217.9,-398.0Z"></path><path fill-rule="evenodd" transform="translate(1327,0)" d="M0.0,-195.0A215.0,175.0 0 1 1 430.0,-195.0A215.0,175.0 0 1 1 0.0,-195.0ZM139.2,-131.4A99,171 -40 1 0 290.8,-258.6A99,171 -40 1 0 139.2,-131.4Z"></path><path transform="translate(1787,0)" d="M41 -12Q75 -12 86 -26Q97 -40 97 -81L97 -272Q97 -304 89.5 -319Q82 -334 65 -334Q50 -334 15 -319L13 -319Q9 -319 8 -324Q7 -329 9 -330L140 -394Q144 -395 147 -396Q157 -396 167 -374Q177 -352 178 -317Q219 -362 244 -379Q269 -396 291 -396Q313 -396 334 -381Q355 -366 355 -345Q355 -326 344 -314.5Q333 -303 313 -303Q300 -303 292 -308Q284 -313 274 -323Q265 -332 258 -336.5Q251 -341 241 -341Q230 -341 217 -332.5Q204 -324 178 -296L178 -81Q178 -53 186 -38.5Q194 -24 213.5 -18Q233 -12 270 -12Q274 -12 274 -6Q274 0 270 0Q236 0 216 -1L138 -2L80 -1Q66 0 41 0Q38 0 38 -6Q38 -12 41 -12L41 -12Z"></path><path transform="translate(2161,0)" d="M33 -181Q33 -240 62 -289Q91 -338 141.5 -366.5Q192 -395 254 -395Q314 -395 346.5 -366Q379 -337 379 -280Q379 -265 376.5 -258Q374 -251 368 -251L123 -250Q122 -241 122 -223Q122 -135 163 -83.5Q204 -32 279 -32Q307 -32 326 -39Q345 -46 376 -62L378 -63Q380 -63 382.5 -59Q385 -55 383 -53Q348 -19 310.5 -3.5Q273 12 230 12Q169 12 124.5 -15Q80 -42 56.5 -86Q33 -130 33 -181L33 -181ZM286 -271Q284 -375 218 -375Q181 -375 157 -346.5Q133 -318 125 -268L286 -271L286 -271Z"></path></svg>
+        <span class="silk" style="position: absolute; left: 0; right: 0; top: 15px; text-align: center; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; line-height: 1">G7</span>
+        <span class="silk" style="position: absolute; left: 0; right: 0; top: 27.5px; text-align: center; padding-left: 0.22em; font-size: 5.4px; font-weight: 700; letter-spacing: 0.22em; line-height: 1">GRAPHIC EQUALIZER</span>
+      </button>
+      </sc-if>
+      <sc-if value="{{isStatic}}" hint-placeholder-val="{{ false }}">
+      <span aria-hidden="true" style="display: block; position: absolute; left: 0; top: 131px; width: 160px; height: 79px; margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; ">
+        <img src="/_blob/0b3c90c67111ae32e96bc9e35a62ab06" alt="" style="position: absolute; left: 0; top: -131px; width: 160px; height: 210px; pointer-events: none; filter: drop-shadow(0 1.8px 1.4px rgba(0,0,0,0.6))">
+        <!-- chain tile only (Adrian, 3 Dec): the treadle shows G7 alone, larger; the wordmark and GRAPHIC EQUALIZER went to 2 px lines at 64 x 84 -->
+        <span class="silk" style="position: absolute; left: 0; right: 0; top: 10px; text-align: center; font-size: 17px; font-weight: 800; letter-spacing: 0.06em; line-height: 1">G7</span>
+        
+      </span>
+      </sc-if>
+    </div>
+  </sc-if>
+
+  <!-- Pedal Gate "S2" (26 Nov, GATE-PLAN decisions 12, 18): rendered like the G7 (render_pedal_gate.py, same light):
+       dark green powder coat, white Inter-caps print; Threshold and Decay = the shared knob_black (pointer line turns, the knob doesn't);
+       Detect and Mode mini switches (the G7's slide renders); ON (red) and OPEN (amber, lit while the gate is open; Adrian 26 Nov) LEDs;
+       the G7's treadle (its own layer, tips down on the hinge when pressed, toggles on/off). Layout in component px:
+       LEDs (68,17) and (92,17); knobs 38 px at (48,84) and (112,84), dot scale r 23.5 over 270 deg; treadle from y 131. -->
+  <sc-if value="{{isPgate}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; inset: 0; filter: drop-shadow(0 10px 9px rgba(0,0,0,0.6)) drop-shadow(0 2px 2px rgba(0,0,0,0.5))">
+      <img src="/_blob/21355448df3ab3547383cd6e1170aba8" alt="" style="position: absolute; inset: 0; width: 160px; height: 210px; display: block">
+      <img src="{{detSrc}}" alt="" style="position: absolute; left: 15px; top: 9px; width: 9px; height: 15px">
+      <span class="silkw" style="position: absolute; left: 27px; top: 6.5px; font-size: 4.6px; line-height: 1">INPUT</span>
+      <span class="silkw" style="position: absolute; left: 27px; top: 14.4px; font-size: 5.4px; font-weight: 800; line-height: 1">DETECT</span>
+      <span class="silkw" style="position: absolute; left: 27px; top: 22.2px; font-size: 4.6px; line-height: 1">GUITAR</span>
+      <img src="{{modeSrc}}" alt="" style="position: absolute; left: 136px; top: 9px; width: 9px; height: 15px">
+      <span class="silkw" style="position: absolute; right: 27px; top: 6.5px; font-size: 4.6px; line-height: 1; text-align: right">HARD</span>
+      <span class="silkw" style="position: absolute; right: 27px; top: 14.4px; font-size: 5.4px; font-weight: 800; line-height: 1; text-align: right">MODE</span>
+      <span class="silkw" style="position: absolute; right: 27px; top: 22.2px; font-size: 4.6px; line-height: 1; text-align: right">SOFT</span>
+      <span style="position: absolute; left: 65.4px; top: 14.4px; width: 5.2px; height: 5.2px; border-radius: 50%; background: {{ledRed}}; box-shadow: {{glowRed}}"></span>
+      <span style="position: absolute; left: 89.4px; top: 14.4px; width: 5.2px; height: 5.2px; border-radius: 50%; background: {{ledGreen}}; box-shadow: {{glowGreen}}"></span>
+      <span class="silkw" style="position: absolute; left: 68px; top: 24.6px; width: 16px; margin-left: -8px; text-align: center; font-size: 4.2px; line-height: 1">ON</span>
+      <span class="silkw" style="position: absolute; left: 92px; top: 24.6px; width: 16px; margin-left: -8px; text-align: center; font-size: 4.2px; line-height: 1">OPEN</span>
+      <span class="silkw" style="position: absolute; left: 48px; top: 50px; width: 50px; margin-left: -25px; text-align: center; font-size: 5.4px; font-weight: 800; line-height: 1">THRESHOLD</span>
+      <span class="silkw" style="position: absolute; left: 112px; top: 50px; width: 50px; margin-left: -25px; text-align: center; font-size: 5.4px; font-weight: 800; line-height: 1">DECAY</span>
+      <sc-for list="{{gateDots}}" as="d" hint-placeholder-count="22"><span style="position: absolute; left: {{d.x}}; top: {{d.y}}; width: {{d.s}}; height: {{d.s}}; margin: {{d.m}}; border-radius: 50%; background: rgba(233,236,230,0.8)"></span></sc-for>
+      <sc-for list="{{gateNums}}" as="n" hint-placeholder-count="4"><span class="silkw" style="position: absolute; left: {{n.x}}; top: {{n.y}}; width: 10px; margin-left: -5px; text-align: center; font-size: 4.4px; letter-spacing: 0; line-height: 1">{{n.t}}</span></sc-for>
+      <sc-for list="{{gateKnobs}}" as="k" hint-placeholder-count="2">
+        <span style="position: absolute; left: {{k.x}}; top: {{k.y}}; width: 38px; height: 38px; display: block">
+          <img src="/_blob/fcedbb37cd77ecddf6fd327767cb9fc9" alt="" style="position: absolute; inset: 0; width: 38px; height: 38px; display: block">
+          <span style="position: absolute; inset: 0; transform: {{k.rot}}"><span style="position: absolute; left: 18.2px; top: 1.6px; width: 1.6px; height: 9px; background: {{k.ptr}}; border-radius: 0.8px; box-shadow: 0 0 0.4px rgba(0,0,0,0.6)"></span></span>
+        </span>
+      </sc-for>
+      <sc-if value="{{interactive}}" hint-placeholder-val="{{ true }}">
+      <button type="button" aria-label="S2 on/off" aria-pressed="{{onStr}}" onPointerDown="{{tPress}}" onPointerUp="{{tRelease}}" onPointerLeave="{{tCancel}}" onClick="{{tKey}}" style="position: absolute; left: 0; top: 131px; width: 160px; height: 79px; margin: 0; padding: 0; border: 0; background: transparent; cursor: pointer; overflow: visible; transform: {{tShift}}; transform-origin: 50% 0; transition: {{tTrans}}">
+        <img src="{{tSrcGate}}" alt="" style="position: absolute; left: 0; top: -131px; width: 160px; height: 210px; pointer-events: none; filter: {{tShadow}}">
+        <svg aria-hidden="true" viewBox="0 -420 2575 445" fill="currentColor" style="position: absolute; left: 61.2px; top: 7px; width: 37.6px; height: 6.5px; display: block; color: #E9ECE6"><path transform="translate(0,0)" d="M33 -181Q33 -240 62 -289Q91 -338 141.5 -366.5Q192 -395 254 -395Q314 -395 346.5 -366Q379 -337 379 -280Q379 -265 376.5 -258Q374 -251 368 -251L123 -250Q122 -241 122 -223Q122 -135 163 -83.5Q204 -32 279 -32Q307 -32 326 -39Q345 -46 376 -62L378 -63Q380 -63 382.5 -59Q385 -55 383 -53Q348 -19 310.5 -3.5Q273 12 230 12Q169 12 124.5 -15Q80 -42 56.5 -86Q33 -130 33 -181L33 -181ZM286 -271Q284 -375 218 -375Q181 -375 157 -346.5Q133 -318 125 -268L286 -271L286 -271Z"></path><path transform="translate(414,0)" d="M310 -12Q344 -12 355 -26Q366 -40 366 -81L366 -231Q366 -287 345.5 -313.5Q325 -340 281 -340Q254 -340 227 -328.5Q200 -317 178 -295L178 -81Q178 -40 189.5 -26Q201 -12 235 -12Q238 -12 238 -6Q238 0 235 0Q210 0 195 -1L138 -2L80 -1Q66 0 41 0Q38 0 38 -6Q38 -12 41 -12Q75 -12 86 -26Q97 -40 97 -81L97 -272Q97 -304 89.5 -319Q82 -334 65 -334Q50 -334 15 -319L13 -319Q9 -319 8 -324Q7 -329 9 -330L140 -394Q144 -395 147 -396Q157 -396 167 -374Q177 -352 178 -315Q250 -398 331 -398Q386 -398 416.5 -365Q447 -332 447 -274L447 -81Q447 -40 458.5 -26Q470 -12 504 -12Q507 -12 507 -6Q507 0 504 0Q479 0 464 -1L407 -2L350 -1Q335 0 310 0Q307 0 307 -6Q307 -12 310 -12L310 -12Z"></path><path transform="translate(937,0)" stroke="currentColor" stroke-width="4" stroke-linejoin="round" d="M29.1,-367.9Q14.5,-367.9 4.3,-357.4Q-5.8,-346.8 -5.8,-333.0Q-5.8,-319.2 5.5,-308.7Q16.9,-298.1 29.9,-298.1Q64.0,-298.1 64.0,-334.6Q64.0,-349.3 53.5,-358.6Q42.9,-367.9 29.1,-367.9Z"></path><path transform="translate(937,0)" stroke="currentColor" stroke-width="4" stroke-linejoin="round" d="M-5.8,-203.3Q-5.8,-187.8 4.7,-177.3Q15.3,-166.7 29.1,-166.7Q64.0,-166.7 64.0,-203.3Q64.0,-216.3 53.9,-226.8Q43.7,-237.4 29.1,-237.4Q14.5,-237.4 4.3,-226.0Q-5.8,-214.6 -5.8,-203.3Z"></path><path transform="translate(937,0)" stroke="currentColor" stroke-width="4" stroke-linejoin="round" d="M217.9,-398.0Q163.1,-398.0 125.9,-360.4Q88.7,-322.9 88.7,-270.8Q88.7,-245.0 95.8,-220.7Q102.9,-196.3 118.4,-174.3Q134.0,-152.3 149.6,-134.0Q165.1,-115.8 190.2,-97.5Q215.2,-79.2 232.1,-66.7Q249.1,-54.2 277.8,-38.6Q306.6,-23.0 319.1,-16.6Q331.6,-10.2 356.7,2.0L360.1,-8.8Q359.4,-9.5 341.8,-21.0Q324.2,-32.5 313.4,-39.6Q302.5,-46.7 281.2,-63.7Q259.9,-80.6 245.7,-95.1Q231.5,-109.7 213.5,-131.7Q195.6,-153.7 184.8,-174.6Q173.9,-195.6 166.2,-222.7Q158.4,-249.8 158.4,-276.8Q158.4,-383.1 233.5,-383.1Q258.5,-383.1 276.1,-376.7Q293.7,-370.3 301.5,-360.8Q309.3,-351.3 312.7,-344.2Q316.1,-337.1 316.1,-331.7Q316.1,-321.5 302.5,-321.5Q297.1,-321.5 289.7,-323.9Q282.2,-326.3 279.5,-326.3Q261.3,-326.3 249.1,-314.8Q236.9,-303.2 236.9,-286.3Q236.9,-266.7 251.8,-253.8Q266.7,-241.0 287.0,-241.0Q313.4,-241.0 330.3,-256.5Q347.2,-272.1 347.2,-296.5Q347.2,-341.1 309.0,-369.6Q270.7,-398.0 217.9,-398.0Z"></path><path fill-rule="evenodd" transform="translate(1327,0)" d="M0.0,-195.0A215.0,175.0 0 1 1 430.0,-195.0A215.0,175.0 0 1 1 0.0,-195.0ZM139.2,-131.4A99,171 -40 1 0 290.8,-258.6A99,171 -40 1 0 139.2,-131.4Z"></path><path transform="translate(1787,0)" d="M41 -12Q75 -12 86 -26Q97 -40 97 -81L97 -272Q97 -304 89.5 -319Q82 -334 65 -334Q50 -334 15 -319L13 -319Q9 -319 8 -324Q7 -329 9 -330L140 -394Q144 -395 147 -396Q157 -396 167 -374Q177 -352 178 -317Q219 -362 244 -379Q269 -396 291 -396Q313 -396 334 -381Q355 -366 355 -345Q355 -326 344 -314.5Q333 -303 313 -303Q300 -303 292 -308Q284 -313 274 -323Q265 -332 258 -336.5Q251 -341 241 -341Q230 -341 217 -332.5Q204 -324 178 -296L178 -81Q178 -53 186 -38.5Q194 -24 213.5 -18Q233 -12 270 -12Q274 -12 274 -6Q274 0 270 0Q236 0 216 -1L138 -2L80 -1Q66 0 41 0Q38 0 38 -6Q38 -12 41 -12L41 -12Z"></path><path transform="translate(2161,0)" d="M33 -181Q33 -240 62 -289Q91 -338 141.5 -366.5Q192 -395 254 -395Q314 -395 346.5 -366Q379 -337 379 -280Q379 -265 376.5 -258Q374 -251 368 -251L123 -250Q122 -241 122 -223Q122 -135 163 -83.5Q204 -32 279 -32Q307 -32 326 -39Q345 -46 376 -62L378 -63Q380 -63 382.5 -59Q385 -55 383 -53Q348 -19 310.5 -3.5Q273 12 230 12Q169 12 124.5 -15Q80 -42 56.5 -86Q33 -130 33 -181L33 -181ZM286 -271Q284 -375 218 -375Q181 -375 157 -346.5Q133 -318 125 -268L286 -271L286 -271Z"></path></svg>
+        <span class="silkw" style="position: absolute; left: 0; right: 0; top: 15px; text-align: center; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; line-height: 1">S2</span>
+        <span class="silkw" style="position: absolute; left: 0; right: 0; top: 27.5px; text-align: center; padding-left: 0.22em; font-size: 5.4px; font-weight: 700; letter-spacing: 0.22em; line-height: 1">NOISE GATE</span>
+      </button>
+      </sc-if>
+      <sc-if value="{{isStatic}}" hint-placeholder-val="{{ false }}">
+      <span aria-hidden="true" style="display: block; position: absolute; left: 0; top: 131px; width: 160px; height: 79px; margin: 0; padding: 0; border: 0; background: transparent; overflow: visible; ">
+        <img src="/_blob/16b503ae7105e2f546de3db23e325e6f" alt="" style="position: absolute; left: 0; top: -131px; width: 160px; height: 210px; pointer-events: none; filter: drop-shadow(0 1.8px 1.4px rgba(0,0,0,0.6))">
+        <svg aria-hidden="true" viewBox="0 -420 2575 445" fill="currentColor" style="position: absolute; left: 61.2px; top: 7px; width: 37.6px; height: 6.5px; display: block; color: #E9ECE6"><path transform="translate(0,0)" d="M33 -181Q33 -240 62 -289Q91 -338 141.5 -366.5Q192 -395 254 -395Q314 -395 346.5 -366Q379 -337 379 -280Q379 -265 376.5 -258Q374 -251 368 -251L123 -250Q122 -241 122 -223Q122 -135 163 -83.5Q204 -32 279 -32Q307 -32 326 -39Q345 -46 376 -62L378 -63Q380 -63 382.5 -59Q385 -55 383 -53Q348 -19 310.5 -3.5Q273 12 230 12Q169 12 124.5 -15Q80 -42 56.5 -86Q33 -130 33 -181L33 -181ZM286 -271Q284 -375 218 -375Q181 -375 157 -346.5Q133 -318 125 -268L286 -271L286 -271Z"></path><path transform="translate(414,0)" d="M310 -12Q344 -12 355 -26Q366 -40 366 -81L366 -231Q366 -287 345.5 -313.5Q325 -340 281 -340Q254 -340 227 -328.5Q200 -317 178 -295L178 -81Q178 -40 189.5 -26Q201 -12 235 -12Q238 -12 238 -6Q238 0 235 0Q210 0 195 -1L138 -2L80 -1Q66 0 41 0Q38 0 38 -6Q38 -12 41 -12Q75 -12 86 -26Q97 -40 97 -81L97 -272Q97 -304 89.5 -319Q82 -334 65 -334Q50 -334 15 -319L13 -319Q9 -319 8 -324Q7 -329 9 -330L140 -394Q144 -395 147 -396Q157 -396 167 -374Q177 -352 178 -315Q250 -398 331 -398Q386 -398 416.5 -365Q447 -332 447 -274L447 -81Q447 -40 458.5 -26Q470 -12 504 -12Q507 -12 507 -6Q507 0 504 0Q479 0 464 -1L407 -2L350 -1Q335 0 310 0Q307 0 307 -6Q307 -12 310 -12L310 -12Z"></path><path transform="translate(937,0)" stroke="currentColor" stroke-width="4" stroke-linejoin="round" d="M29.1,-367.9Q14.5,-367.9 4.3,-357.4Q-5.8,-346.8 -5.8,-333.0Q-5.8,-319.2 5.5,-308.7Q16.9,-298.1 29.9,-298.1Q64.0,-298.1 64.0,-334.6Q64.0,-349.3 53.5,-358.6Q42.9,-367.9 29.1,-367.9Z"></path><path transform="translate(937,0)" stroke="currentColor" stroke-width="4" stroke-linejoin="round" d="M-5.8,-203.3Q-5.8,-187.8 4.7,-177.3Q15.3,-166.7 29.1,-166.7Q64.0,-166.7 64.0,-203.3Q64.0,-216.3 53.9,-226.8Q43.7,-237.4 29.1,-237.4Q14.5,-237.4 4.3,-226.0Q-5.8,-214.6 -5.8,-203.3Z"></path><path transform="translate(937,0)" stroke="currentColor" stroke-width="4" stroke-linejoin="round" d="M217.9,-398.0Q163.1,-398.0 125.9,-360.4Q88.7,-322.9 88.7,-270.8Q88.7,-245.0 95.8,-220.7Q102.9,-196.3 118.4,-174.3Q134.0,-152.3 149.6,-134.0Q165.1,-115.8 190.2,-97.5Q215.2,-79.2 232.1,-66.7Q249.1,-54.2 277.8,-38.6Q306.6,-23.0 319.1,-16.6Q331.6,-10.2 356.7,2.0L360.1,-8.8Q359.4,-9.5 341.8,-21.0Q324.2,-32.5 313.4,-39.6Q302.5,-46.7 281.2,-63.7Q259.9,-80.6 245.7,-95.1Q231.5,-109.7 213.5,-131.7Q195.6,-153.7 184.8,-174.6Q173.9,-195.6 166.2,-222.7Q158.4,-249.8 158.4,-276.8Q158.4,-383.1 233.5,-383.1Q258.5,-383.1 276.1,-376.7Q293.7,-370.3 301.5,-360.8Q309.3,-351.3 312.7,-344.2Q316.1,-337.1 316.1,-331.7Q316.1,-321.5 302.5,-321.5Q297.1,-321.5 289.7,-323.9Q282.2,-326.3 279.5,-326.3Q261.3,-326.3 249.1,-314.8Q236.9,-303.2 236.9,-286.3Q236.9,-266.7 251.8,-253.8Q266.7,-241.0 287.0,-241.0Q313.4,-241.0 330.3,-256.5Q347.2,-272.1 347.2,-296.5Q347.2,-341.1 309.0,-369.6Q270.7,-398.0 217.9,-398.0Z"></path><path fill-rule="evenodd" transform="translate(1327,0)" d="M0.0,-195.0A215.0,175.0 0 1 1 430.0,-195.0A215.0,175.0 0 1 1 0.0,-195.0ZM139.2,-131.4A99,171 -40 1 0 290.8,-258.6A99,171 -40 1 0 139.2,-131.4Z"></path><path transform="translate(1787,0)" d="M41 -12Q75 -12 86 -26Q97 -40 97 -81L97 -272Q97 -304 89.5 -319Q82 -334 65 -334Q50 -334 15 -319L13 -319Q9 -319 8 -324Q7 -329 9 -330L140 -394Q144 -395 147 -396Q157 -396 167 -374Q177 -352 178 -317Q219 -362 244 -379Q269 -396 291 -396Q313 -396 334 -381Q355 -366 355 -345Q355 -326 344 -314.5Q333 -303 313 -303Q300 -303 292 -308Q284 -313 274 -323Q265 -332 258 -336.5Q251 -341 241 -341Q230 -341 217 -332.5Q204 -324 178 -296L178 -81Q178 -53 186 -38.5Q194 -24 213.5 -18Q233 -12 270 -12Q274 -12 274 -6Q274 0 270 0Q236 0 216 -1L138 -2L80 -1Q66 0 41 0Q38 0 38 -6Q38 -12 41 -12L41 -12Z"></path><path transform="translate(2161,0)" d="M33 -181Q33 -240 62 -289Q91 -338 141.5 -366.5Q192 -395 254 -395Q314 -395 346.5 -366Q379 -337 379 -280Q379 -265 376.5 -258Q374 -251 368 -251L123 -250Q122 -241 122 -223Q122 -135 163 -83.5Q204 -32 279 -32Q307 -32 326 -39Q345 -46 376 -62L378 -63Q380 -63 382.5 -59Q385 -55 383 -53Q348 -19 310.5 -3.5Q273 12 230 12Q169 12 124.5 -15Q80 -42 56.5 -86Q33 -130 33 -181L33 -181ZM286 -271Q284 -375 218 -375Q181 -375 157 -346.5Q133 -318 125 -268L286 -271L286 -271Z"></path></svg>
+        <span class="silkw" style="position: absolute; left: 0; right: 0; top: 15px; text-align: center; font-size: 11px; font-weight: 800; letter-spacing: 0.06em; line-height: 1">S2</span>
+        <span class="silkw" style="position: absolute; left: 0; right: 0; top: 27.5px; text-align: center; padding-left: 0.22em; font-size: 5.4px; font-weight: 700; letter-spacing: 0.22em; line-height: 1">NOISE GATE</span>
+      </span>
+      </sc-if>
+    </div>
+  </sc-if>
+
+  <!-- NEW: Studio EQ (model name Q24) as a pedal-sized unit: the chain tile and the stage stomp. -->
+  <sc-if value="{{isSeq}}" hint-placeholder-val="{{ false }}">
+    <div class="shell graphite" style="border-radius: 8px; border: 1px solid #0f1012; padding: 9px; display: flex; flex-direction: column; align-items: center">
+      <span class="screw" style="left: 5px; top: 5px"></span><span class="screw" style="right: 5px; top: 5px"></span>
+      <div style="margin-top: 8px; width: 100%; height: 74px; border-radius: 4px; background: #0B0C0E; box-shadow: inset 0 2px 5px rgba(0,0,0,0.9), 0 1px 0 rgba(255,255,255,0.18); position: relative; overflow: hidden">
+        <svg width="142" height="74" viewBox="0 0 142 74" aria-hidden="true" style="position: absolute; left: 0; top: 0">
+          <line x1="0" x2="142" y1="37" y2="37" stroke="#2A2A30" stroke-width="1"></line>
+          <sc-for list="{{seqFills}}" as="f" hint-placeholder-count="5"><path d="{{f.d}}" fill="{{f.c}}" fill-opacity="0.22" stroke="{{f.c}}" stroke-opacity="0.8" stroke-width="1"></path></sc-for>
+          <path d="{{seqSum}}" fill="none" stroke="#F2F2F4" stroke-width="1.6"></path>
+        </svg>
+      </div>
+      <div style="margin-top: 6px; width: 100%; display: flex; align-items: baseline; justify-content: space-between">
+        <span style="font-size: 11px; font-weight: 800; letter-spacing: 0.12em; color: #E3E4E7">STUDIO EQ</span>
+        <span style="font-size: 9px; font-weight: 800; letter-spacing: 0.1em; color: #9A9DA3">Q24</span>
+      </div>
+      <span style="margin-top: 6px; width: 10px; height: 10px; border-radius: 50%; background: {{ledRed}}; box-shadow: inset 0 1px 2px rgba(255,255,255,0.7), 0 0 0 2px #0b0b0b, 0 0 0 3px #6a6d72, {{glowRed}}"></span>
+      <span style="flex-grow: 1"></span>
+      <div style="width: 100%; display: flex; align-items: center; justify-content: space-between">
+        <dc-import name="Logo" variant="wordmark" size="7" color="#C9CBCF" hint-size="41px,7px"></dc-import>
+        <img class="knob" src="/_blob/11bfe5aca4b6644914dcdf90bde3fb0c" alt="" style="width: 42px; height: 42px">
+        <span style="width: 41px"></span>
+      </div>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{isJack}}" hint-placeholder-val="{{ false }}">
+    <div class="shell darkmetal" style="border-radius: 10px; border: 1px solid #2a2c2f; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px">
+      <span class="screw" style="left: 6px; top: 6px"></span><span class="screw" style="right: 6px; top: 6px"></span><span class="screw" style="left: 6px; bottom: 6px"></span><span class="screw" style="right: 6px; bottom: 6px"></span>
+      <img class="knob" src="/_blob/11bfe5aca4b6644914dcdf90bde3fb0c" alt="" style="width: 62px; height: 62px; filter: grayscale(1) brightness(0.85) drop-shadow(0 3px 3px rgba(0,0,0,0.6))">
+      <span class="print" style="font-size: 17px; font-weight: 800; letter-spacing: 0.14em; color: #141517">{{jackLabel}}</span>
+    </div>
+  </sc-if>
+
+  <sc-if value="{{selected}}" hint-placeholder-val="{{ false }}">
+    <span style="position: absolute; inset: -5px; border-radius: 14px; border: 3px solid #4FA3FF; pointer-events: none"></span>
+  </sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"kind":{"editor":"enum","options":["drive","delay","gate","geq","seq","in","out"],"default":"geq"},"on":{"editor":"boolean","default":true},"selected":{"editor":"boolean","default":false},"gains":{"editor":"text","default":"0,2,4,6,4,2,0,0"},"qWide":{"editor":"boolean","default":false},"input":{"editor":"enum","options":["pad","normal","boost"],"default":"normal"},"bands":{"editor":null},"expIndex":{"editor":"int","default":-1},"$preview":{"width":160,"height":210}}'>
+
+function cabs_(a){return Math.hypot(a[0],a[1]);}
+function quad_(c2,c1,c0,w){return [c0-c2*w*w, c1*w];}
+function bandMag(b,f){
+  var w=f/b.freq, A=Math.pow(10,(b.gain||0)/40), Q=b.q||0.7071, m=1, s;
+  if(b.shape==='bell'){m=cabs_(quad_(1,A/Q,1,w))/cabs_(quad_(1,1/(A*Q),1,w));}
+  else if(b.shape==='lowshelf'){s=Math.sqrt(A)/Q; m=A*cabs_(quad_(1,s,A,w))/cabs_(quad_(A,s,1,w));}
+  else if(b.shape==='highshelf'){s=Math.sqrt(A)/Q; m=A*cabs_(quad_(A,s,1,w))/cabs_(quad_(1,s,A,w));}
+  else if(b.shape==='gain'){m=Math.pow(10,(b.gain||0)/20);}
+  else if(b.shape==='notch'){m=cabs_(quad_(1,0,1,w))/cabs_(quad_(1,1/Q,1,w));}
+  else if(b.shape==='lowcut'||b.shape==='highcut'){
+    var n=Math.max(1,Math.round((b.slope||12)/6)), hp=b.shape==='lowcut', mm=1, k, qk, d;
+    for(k=1;k<=Math.floor(n/2);k++){qk=1/(2*Math.cos((2*k-1)*Math.PI/(2*n))); d=cabs_(quad_(1,1/qk,1,w)); mm*= hp ? (w*w)/d : 1/d;}
+    if(n%2===1){d=Math.hypot(1,w); mm*= hp ? w/d : 1/d;}
+    m=mm;
+  }
+  return m;
+}
+function dbAt(bands,f){var m=1,i; for(i=0;i<bands.length;i++){ if(bands[i].on!==false) m*=bandMag(bands[i],f);} return 20*Math.log10(Math.max(m,1e-9));}
+function xOf(f,W){return W*Math.log(f/20)/Math.log(1000);}
+function fOf(i,n){return 20*Math.pow(1000,i/(n-1));}
+function yOf(db,H,range){var c=Math.max(-range,Math.min(range,db)); return H/2 - c/range*(H/2-6);}
+function curvePath(bands,W,H,range,n){n=n||220; var d='',i,f; for(i=0;i<n;i++){f=fOf(i,n); d+=(i?'L':'M')+xOf(f,W).toFixed(1)+' '+yOf(dbAt(bands,f),H,range).toFixed(1);} return d;}
+function fillPath(bands,W,H,range,n){return curvePath(bands,W,H,range,n)+'L'+W+' '+(H/2)+'L0 '+(H/2)+'Z';}
+function fmtHz(f){return f>=1000?((f/1000).toFixed(f>=10000?1:2).replace(/\.?0+$/,''))+' kHz':Math.round(f)+' Hz';}
+var BAND_COLOURS=['#5AA9FF','#4FD1C5','#B794F4','#F687B3','#F6AD55','#68D391','#F6E05E','#FC8181'];
+// Pedal EQ: 7 bands; Classic = proportional Q like real pedals: ~1.3 octaves (Q 1.07) near 0 dB, ~0.5 octave (Q 2.87) at +-15 dB; Wide = constant Q 1.07.
+var GEQ_FREQS=[100,200,400,800,1600,3200,6400];
+function geqBands(g,level,wide){var out=[],i,q; for(i=0;i<7;i++){q=wide?1.07:(1.07+1.80*Math.abs(g[i])/15); out.push({shape:'bell',freq:GEQ_FREQS[i],gain:g[i],q:q});} out.push({shape:'gain',gain:level||0}); return out;}
+
+class Component extends DCLogic {
+  renderVals() {
+    var k = this.props.kind ?? 'geq';
+    var st = this.state || {};
+    var on = st.onLocal ?? (this.props.on ?? true);
+    var self = this;
+    var down = !!st.tDown || !!(this.props.pressed ?? false);
+    var jack = k === 'in' || k === 'out';
+    var g = String(this.props.gains ?? '0,2,4,6,4,2,0,0').split(',').map(Number);
+    while (g.length < 8) g.push(0);
+    var expIndex = Number(this.props.expIndex ?? -1);
+    var caps = g.map(function (v, i) {
+      var cx = 25.75 + 15.5 * i, cy = 85 - Math.max(-15, Math.min(15, v)) / 15 * 32.56;
+      return { x: (cx - 9.5).toFixed(2) + 'px', y: (cy - 8).toFixed(2) + 'px',
+        src: i === expIndex ? '/_blob/bbcaf54330511d350c3a6343a4e0755c' : (i === 7 ? '/_blob/18949e5a1dfb417f1fee4c0a2cf078fa' : '/_blob/99088608f821ba62aee61cdc92127332') };
+    });
+    var inp = this.props.input ?? 'normal';
+    var bands = this.props.bands;
+    if (typeof bands === 'string') { try { bands = JSON.parse(bands); } catch (e) { bands = null; } }
+    if (!bands) bands = [{shape:'lowcut',freq:90,slope:24},{shape:'lowshelf',freq:160,gain:-2,q:0.71},{shape:'bell',freq:320,gain:-3.5,q:1.4},{shape:'bell',freq:1100,gain:2,q:0.9},{shape:'bell',freq:3200,gain:3,q:1.1},{shape:'highcut',freq:9000,slope:12}];
+    var seqFills = bands.filter(function (b) { return b.shape !== 'lowcut' && b.shape !== 'highcut'; }).map(function (b, i) {
+      return { d: fillPath([b], 142, 74, 12, 70), c: b.colour || BAND_COLOURS[bands.indexOf(b) % 8] };
+    });
+    return {
+      isDrive: k === 'drive', isDelay: k === 'delay', isGate: k === 'gate', isGeq: k === 'geq', isPgate: k === 'pgate', interactive: !(this.props.static ?? false), isStatic: !!(this.props.static ?? false), isSeq: k === 'seq', isJack: jack,
+      jackLabel: k === 'in' ? 'INPUT 1' : 'OUTPUT',
+      selected: this.props.selected ?? false,
+      filter: (on || jack) ? 'none' : 'brightness(0.55) saturate(0.7)',
+      ledRed: on ? 'radial-gradient(circle at 40% 35%, #ffd2cc, #ff3b30 45%, #a3140c)' : 'radial-gradient(circle at 40% 35%, #6a2a24, #3a0f0b)',
+      glowRed: on ? '0 0 10px #FF3B30, 0 0 18px rgba(255,59,48,0.5)' : '0 0 0 transparent',
+      geqLabels: ['100', '200', '400', '800', '1.6K', '3.2K', '6.4K', 'LEVEL'].map(function (t, i) { return { t: t, x: (25.75 + 15.5 * i).toFixed(2) + 'px' }; }),
+      geqScale: [['+15', 52.44], ['0', 85], ['\u221215', 117.56]].map(function (p) { return { t: p[0], x: '7.5px', y: (p[1] - 2.7).toFixed(2) + 'px' }; }),
+      geqTicks: [15, 10, 5, 0, -5, -10, -15].reduce(function (all, db) {
+        var y = 85 - db / 15 * 32.56, zero = db === 0;
+        return all.concat([0, 1, 2, 3, 4, 5, 6, 7, 8].map(function (k) { return { x: (18 + 15.5 * k).toFixed(1) + 'px', y: (y - 0.4).toFixed(2) + 'px',
+          w: zero ? '5px' : '2.6px', m: zero ? '-2.5px' : '-1.3px', c: zero ? 'rgba(232,232,228,0.6)' : 'rgba(232,232,228,0.28)' }; }));
+      }, []),
+      qSrc: (this.props.qWide ?? false) ? '/_blob/89cd43f0e6d805e02e7e031ae4a03612' : '/_blob/7cb02201d7aba2f99105a799ac30414b',
+      inSrc: inp === 'pad' ? '/_blob/89cd43f0e6d805e02e7e031ae4a03612' : (inp === 'boost' ? '/_blob/7cb02201d7aba2f99105a799ac30414b' : '/_blob/d6fca47b43d1b04d30025689761aa80f'),
+      geqCaps: caps,
+      qWord: (this.props.qWide ?? false) ? 'WIDE' : 'CLASSIC', qTop: (this.props.qWide ?? false) ? '5px' : '1px',
+      inWord: inp === 'pad' ? 'PAD' : (inp === 'boost' ? 'BOOST' : 'NORMAL'), inTop: inp === 'pad' ? '7px' : (inp === 'boost' ? '1px' : '4px'),
+      onStr: on ? 'true' : 'false',
+      geqLedSrc: on ? '/_blob/9dfe3ade62d201edc70e3d1f484a007a' : '/_blob/861fa0a0a9db4db5e63ac2566ba1cbd4',
+      geqHotTip: (this.props.static ?? false) ? '' : 'HOT: the pedal is clipping (more than 1 dB)',
+      geqHotSrc: (on && (this.props.hot ?? false)) ? '/_blob/eef4ede7a877b0335139ddf23973b864' : '/_blob/0705d183817fac0882de13b386bf60d7',
+      tSrc: down ? '/_blob/ec927344d1044deaa6da140ddce11b10' : '/_blob/0b3c90c67111ae32e96bc9e35a62ab06',
+      tSrcGate: down ? '/_blob/f4fa154b590a93d0628c271445a87b27' : '/_blob/16b503ae7105e2f546de3db23e325e6f',
+      detSrc: (this.props.detect ?? 'input') === 'guitar' ? '/_blob/89cd43f0e6d805e02e7e031ae4a03612' : '/_blob/7cb02201d7aba2f99105a799ac30414b',
+      modeSrc: (this.props.soft ?? false) ? '/_blob/89cd43f0e6d805e02e7e031ae4a03612' : '/_blob/7cb02201d7aba2f99105a799ac30414b',
+      ledGreen: (on && (this.props.gateOpen ?? true)) ? 'radial-gradient(circle at 40% 35%, #FFF1D6, #FFB340 45%, #A8620A)' : 'radial-gradient(circle at 40% 35%, #4A3A22, #1E160B)',
+      glowGreen: (on && (this.props.gateOpen ?? true)) ? '0 0 8px #FFB340, 0 0 14px rgba(255,179,64,0.5)' : '0 0 0 transparent',
+      gateKnobs: [Number(this.props.threshold ?? 3), Number(this.props.decay ?? 4)].map(function (v, i) {
+        var a = -135 + Math.max(0, Math.min(10, v)) * 27;
+        return { x: (i === 0 ? 29 : 93) + 'px', y: '65px', rot: 'rotate(' + a.toFixed(1) + 'deg)', ptr: i === expIndex ? '#5AA2FF' : '#F2F2EE' }; }),
+      gateDots: [48, 112].reduce(function (all, cx) {
+        return all.concat([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(function (t) {
+          var a = (-135 + t * 27) * Math.PI / 180, big = t === 0 || t === 5 || t === 10, sz = big ? 1.5 : 1.0;
+          return { x: (cx + 23.5 * Math.sin(a)).toFixed(2) + 'px', y: (84 - 23.5 * Math.cos(a)).toFixed(2) + 'px', s: sz + 'px', m: (-sz / 2) + 'px 0 0 ' + (-sz / 2) + 'px' }; })); }, []),
+      gateNums: [48, 112].reduce(function (all, cx) {
+        return all.concat([[0, -135], [10, 135]].map(function (p) { var a = p[1] * Math.PI / 180;
+          return { t: String(p[0]), x: (cx + 29 * Math.sin(a)).toFixed(2) + 'px', y: (84 - 29 * Math.cos(a) - 2).toFixed(2) + 'px' }; })); }, []),
+      tShift: down ? 'perspective(220px) rotateX(-9deg)' : 'perspective(220px) rotateX(0deg)',  // pass 11: tips down on the hinge (3D), front edge moves away; pass 10 squashed it (read as shrinking)
+      tTrans: down ? 'transform 55ms ease-in' : 'transform 160ms cubic-bezier(0.3, 1.6, 0.5, 1)',
+      tShadow: down ? 'drop-shadow(0 0.2px 0.3px rgba(0,0,0,0.6))' : 'drop-shadow(0 1.8px 1.4px rgba(0,0,0,0.6))',
+      tPress: function () { self.setState({ tDown: true, tPointer: true }); },
+      tRelease: function () { if (self.state && self.state.tDown) self.setState({ tDown: false, onLocal: !on }); },
+      tCancel: function () { self.setState({ tDown: false }); },
+      tKey: function (e) { if (e && e.detail === 0) self.setState({ onLocal: !on }); },
+      seqFills: seqFills, seqSum: curvePath(bands, 142, 74, 12, 90)
+    };
+  }
+}
+</script>
+</body>
+</html>

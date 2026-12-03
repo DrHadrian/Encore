@@ -300,3 +300,20 @@ Rename (song/patch/layout/text), New show ("Name of the show (band, production, 
 | `MidiSettings` | Settings, MIDI tab |
 | Audio `DialogWindow` with `AudioDeviceSelectorComponent` | Settings, Audio tab |
 | `TunerDisplay` | tuner overlay / widget / Edit tuner |
+
+
+## FX Units in Edit (added 3 Dec 2026, U1)
+
+Each FX Unit has its package README with every target, word and state: `reference/fx-g7-README.md` (G7, Pedal EQ; U1). The gates (U2) and the Studio EQ (U3) follow.
+
+**G7 (Pedal EQ), block selected in Edit** (targets `fx-g7-*`):
+- **Block header:** ● Pedal EQ · G7 · DSP only (or the capture's name; NOT HERE chip when it isn't on this computer; OFF chip when off) · Preset: <name> ▾ ("(edited)") · A | B · Curve · <n>% CPU · Load capture…
+- **Block stage:** the curve (when shown) above the pedal, bottom-aligned, both centred; the pedal at 1.8, or min(1.8, (stage content height − 20 − 116 with the curve) / 210) to fit (1180 × 720: 0.96).
+- **Inspector · Pedal EQ:** BLOCK: type line "FX Unit · Pedal EQ · G7", Preset, Q, Input, Character (+ Load capture…, Remove ×), Capture level (greyed when DSP only), Real pedal clipping, Quality, Stomp switch (label column 106) · PARAMETERS (value · pedal): 100 Hz … 6.4 kHz, Level with bars and EXP n / HOT chips · ASSIGNMENTS.
+- **Chain tile:** 64 × 84, the static pedal at 0.4 with the tile treadle (G7 alone); selected outline, OFF chip.
+- **Stage:** the stomp widget with the mini curve.
+- **Add block menu:** today's effects as plain items, then FX UNITS with families (see DESIGN-SYSTEM, FX Units).
+- **Presets:** the preset menu and its dialogs, user presets on this computer with a copy in the show (README §5).
+- **Expression pedals:** right-click a fader or a curve point: the app's assign menu (README §6).
+- **Keys:** Tab reaches the faders, the curve points and the treadle; on a fader ↑ ↓ 0.5 dB, Shift 0.1 dB, Page up/down 3 dB, Delete 0 dB; on the treadle Enter / Space toggles.
+- **Undo** (Edit history): "Move 800 Hz (Crunch · G7)", "Set Q to Wide (Crunch · G7)", "Pick preset “Scoop” (Crunch · G7)", "Switch to B (Crunch · G7)", "Copy A to B (Crunch · G7)", "Load capture “Buffer 9V” (Crunch · G7)", the full list in the README §7.
