@@ -906,6 +906,28 @@ if(ENCORE_BUILD_TESTS)
                      --report "${encore_render_dir}/studioEq-phase-change.txt")
     set_tests_properties(EncoreRender.studioEq.brickwall EncoreRender.studioEq.dynamicLinear EncoreRender.studioEq.phaseChange
                          PROPERTIES FIXTURES_REQUIRED encore_render_plucks)
+    # R1: Natural phase against Zero latency and Linear phase (Medium), on the
+    # plucks and the sweep, with a high shelf at 8 kHz and a bell at 12 kHz,
+    # where the difference shows.
+    foreach(source plucks sweep)
+        foreach(mode Zero Natural Linear)
+            if(mode STREQUAL "Zero")
+                set(eq_phase "phase=Zero latency")
+            elseif(mode STREQUAL "Natural")
+                set(eq_phase "phase=Natural phase")
+            else()
+                set(eq_phase "phase=Linear phase")
+            endif()
+            add_test(NAME EncoreRender.studioEq.natural.${source}${mode}
+                     COMMAND EncoreRender --in "${encore_render_dir}/${source}.wav"
+                             --out "${encore_render_dir}/studioEq-natural-${source}-${mode}.wav" --block studioEq
+                             --set "${eq_phase}"
+                             --set b01Used=1 --set "b01Shape=High shelf" --set b01Freq=8000 --set b01Gain=6 --set "b01Slope=24 dB/oct"
+                             --set b02Used=1 --set b02Freq=12000 --set b02Gain=9 --set b02Q=1
+                             --report "${encore_render_dir}/studioEq-natural-${source}-${mode}.txt")
+            set_tests_properties(EncoreRender.studioEq.natural.${source}${mode} PROPERTIES FIXTURES_REQUIRED encore_render_${source})
+        endforeach()
+    endforeach()
     add_test(NAME EncoreRender.resonance
              COMMAND EncoreRender --make-resonance "${encore_render_dir}/resonance.wav")
     set_tests_properties(EncoreRender.resonance PROPERTIES FIXTURES_SETUP encore_render_resonance)
