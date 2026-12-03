@@ -163,6 +163,31 @@ public:
             expectEquals (stage.getLatencySamples(), 0, "no stage");
         }
 
+        beginTest ("R1: Natural phase as Zero latency, before Quality to Live");
+        {
+            Eq eq;
+            set (eq, "phase", (float) Eq::Phase::natural);
+            set (eq, "b01Used", 1.0f);
+            set (eq, "b01Gain", 4.0f);
+            setUp (eq, Eq::CpuTight::makeItLighter, Eq::Character::warm, Eq::Quality::high);
+            run (eq, 0.2, false);
+            expect (eq.isNaturalPlaying());
+            const auto full = eq.getLatencySamples();
+
+            run (eq, 0.05, true);
+            expectEquals (eq.getLighterSteps(), (int) Eq::naturalAsZeroLatency, "first: Natural as Zero latency");
+            run (eq, 0.2, false);
+            expect (! eq.isNaturalPlaying());
+            expectEquals (eq.getLatencySamples(), full - 48, "the latency follows: Natural's 1 ms gone");
+            run (eq, 1.2, true);
+            expectEquals (eq.getLighterSteps(), (int) (Eq::naturalAsZeroLatency | Eq::qualityLive), "then Quality");
+
+            eq.backToFull();
+            run (eq, 0.5, false);
+            expect (eq.isNaturalPlaying());
+            expectEquals (eq.getLatencySamples(), full, "all back");
+        }
+
         beginTest ("Keep the sound never changes; with nothing to lighten the block isn't marked");
         {
             Eq keep;
