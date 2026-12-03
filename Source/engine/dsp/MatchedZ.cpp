@@ -356,14 +356,20 @@ Complex MatchedZBand::ratioAt (double w, Complex z1) const noexcept
     return r;
 }
 
-Complex MatchedZBand::digitalAt (double w) const noexcept
+Complex MatchedZBand::digitalAt (Complex z1) const noexcept
 {
-    Complex h { 1.0, 0.0 };
+    // The sections' numerators and denominators multiplied apart, one division.
+    const auto z2 = z1 * z1;
+    Complex num { 1.0, 0.0 }, den { 1.0, 0.0 };
 
     for (int s = 0; s < design.numSections; ++s)
-        h *= design.sections[(size_t) s].responseAt (w);
+    {
+        const auto& b = design.sections[(size_t) s];
+        num *= b.b0 + b.b1 * z1 + b.b2 * z2;
+        den *= 1.0 + b.a1 * z1 + b.a2 * z2;
+    }
 
-    return h;
+    return num / den;
 }
 
 

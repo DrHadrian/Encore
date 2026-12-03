@@ -94,7 +94,8 @@ struct MatchedZBand
     Complex ratioAt (double w) const noexcept { return ratioAt (w, std::polar (1.0, -w)); }
 
     /** The digital response (what the sections play). */
-    Complex digitalAt (double w) const noexcept;
+    Complex digitalAt (double w) const noexcept { return digitalAt (std::polar (1.0, -w)); }
+    Complex digitalAt (Complex z1) const noexcept;   // z1 = e^-jw
 };
 
 } // namespace encore::dsp
