@@ -194,6 +194,7 @@ void ChainStrip::rebuildTiles()
             view.g7 = std::make_unique<kit::PedalEqFace> (kit::PedalEqFace::Mode::still);
             view.g7->setScale (theme::fx::g7::tileScale);
             view.g7->setTileTreadle (true);
+            view.g7->setTitle (b->getName());
             addAndMakeVisible (*view.g7);
         }
         views.push_back (std::move (view));
@@ -211,6 +212,7 @@ void ChainStrip::updateTile (TileView& view, const Block& block)
     {
         const auto index = (int) (&view - views.data());
         view.g7->setState (pedalEqCurve::faceState (*g7, [this, index] (const juce::String& id) { return session.getExpressionPedal (index, id); }));
+        view.g7->setDescription (g7->isEnabled() ? "on" : "bypassed");   // "Pedal EQ, on / bypassed" (fx-g7-README §7)
     }
 }
 

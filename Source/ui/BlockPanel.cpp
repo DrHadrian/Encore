@@ -50,6 +50,7 @@ namespace
     constexpr int fxHeaderGap = 6;                          // between the FX header's buttons (target fx-g7-on)
     constexpr int fxChipGap = 8;                            // label to NOT HERE / OFF (fx-g7-off)
     constexpr int fxChipH = 16;                             // the header chip (fx-g7-off)
+    constexpr int fxLabelMaxW = 330;                        // a long capture name: one line, "…" (fx-g7-long-names)
     constexpr int fxCpuSlotW = 49;                          // "0.6% CPU" (fx-g7-on: 49.4)
     constexpr int fxSegmentW = 23;                          // A and B: 22 inside, sharing a 1 px border (46 the pair)
     constexpr juce::uint32 fxHeaderSeparator = 0xff3A3A3F;  // 1 x 14 before the CPU text
@@ -993,11 +994,10 @@ void BlockPanel::refresh()
     if (block.getFileSlot() != nullptr)
     {
         const auto file = block.getLoadedFile();
-        const auto requested = block.getRequestedFile();
+        // (An FX Unit whose capture isn't here says DSP only, with NOT HERE: fx-g7-capture-missing.)
         const auto name = loading ? juce::String (juce::String (juce::CharPointer_UTF8 ("Loading\xe2\x80\xa6")))
-                        : file != juce::File()   ? file.getFileNameWithoutExtension()
-                        : requested.isNotEmpty() && isFxUnit() ? juce::File::createFileWithoutCheckingPath (requested).getFileNameWithoutExtension()
-                                                 : juce::String ("(none)");
+                        : file != juce::File() ? file.getFileNameWithoutExtension()
+                                               : juce::String ("(none)");
         const auto info = loading ? juce::String() : block.getLoadedFileInfo();
 
         if (name != shownFile || info != shownInfo)
@@ -1443,9 +1443,12 @@ void BlockPanel::layOutFxHeader (juce::Rectangle<int> header)
     const auto w = presetButton.getBestWidthForHeight (h);
     presetButton.setBounds (header.removeFromRight (w).getX(), top, w, h + size::buttonDrop);
 
-    // The label (and its chip) stop before the Preset button.
+    // The label (and its chip) stop before the Preset button; a long one at
+    // 330 px, with "…" (fx-g7-long-names).
     const auto chipRoom = shownChip.isEmpty() ? 0 : (int) std::ceil (kit::chipWidth (shownChip)) + fxChipGap;
-    setHeaderRightInset (getHeaderBounds().getRight() - size::paneHeaderPadR - presetButton.getX() + fxHeaderGap + chipRoom);
+    const auto labelLeft = getHeaderBounds().getX() + size::paneHeaderPadL + size::headerDot + size::rowGap;
+    const auto labelRight = juce::jmin (presetButton.getX() - fxHeaderGap - chipRoom, labelLeft + fxLabelMaxW);
+    setHeaderRightInset (getHeaderBounds().getRight() - size::paneHeaderPadR - labelRight);
 }
 
 void BlockPanel::paintOverChildren (juce::Graphics& g)
@@ -1470,7 +1473,7 @@ void BlockPanel::paintOverChildren (juce::Graphics& g)
     {
         const auto labelLeft = (float) (header.getX() + size::paneHeaderPadL + size::headerDot + size::rowGap);
         const auto chipW = kit::chipWidth (shownChip);
-        const auto labelRoom = (float) (presetButton.getX() - fxHeaderGap) - labelLeft - chipW - (float) fxChipGap;
+        const auto labelRoom = juce::jmin ((float) (presetButton.getX() - fxHeaderGap) - labelLeft - chipW - (float) fxChipGap, (float) fxLabelMaxW);
         const auto labelW = juce::jmin (textWidth (font (type::paneHeader), paint::caps (type::paneHeader, headerLabel())), labelRoom);
         const auto chip = juce::Rectangle<float> (labelLeft + labelW + (float) fxChipGap, (float) header.getCentreY() - (float) fxChipH / 2.0f,
                                                   chipW, (float) fxChipH);
