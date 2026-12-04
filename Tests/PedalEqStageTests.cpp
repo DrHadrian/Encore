@@ -421,7 +421,7 @@ public:
                 int highlight = 0;
                 const auto texts = menuTexts (panel.buildPresetMenu (highlight));
                 logMessage (texts.joinIntoString (" / "));
-                const auto q = [] (const char* name) { return juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x9c")) + name + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x9d")); };
+                const auto q = [] (const char* preset) { return juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x9c")) + preset + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x9d")); };
                 const auto dots = juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6"));
                 expect (texts.contains ("Save changes to " + q ("Lead 2")));
                 expect (texts.contains ("Save as new preset" + dots));
@@ -526,6 +526,96 @@ public:
             eq->setRequestedFile ({});
             inspector.refresh();
 
+            // HOT next to Level while the pedal clips (fx-g7-hot: Input Boost, Level +9, pushed hard).
+            {
+                eq->findParameter ("input")->setValue (2.0f);
+                eq->findParameter ("level")->setValue (9.0f);
+                auto loud = test::sine (800.0, 0.9f, 8192);
+
+                for (int i = 0; i + blockSize <= (int) loud.size(); i += blockSize)
+                {
+                    float* ch[] = { loud.data() + i };
+                    eq->process (ch, 1, blockSize, {});
+                }
+
+                expect (eq->isHot(), "pushed hard: HOT");
+                shot ("fx-g7-hot", { 1160, 53, 272, 575 }, 6.0);
+                eq->findParameter ("input")->setValue (1.0f);
+                eq->findParameter ("level")->setValue (2.0f);
+            }
+
+            // A capture (NAM's example model under a pedal's name): its info, Capture level
+            // enabled, Remove; then Remove from the inspector: DSP only again.
+            {
+                const auto capture = temp.getChildFile ("Buffer 9V.nam");
+                expect (juce::File (ENCORE_NAM_EXAMPLE_MODELS).getChildFile ("wavenet_a1_standard.nam").copyFileTo (capture));
+                auto loaded = false;
+                eq->loadFileAsync (capture, [&] (juce::String e) { loaded = e.isEmpty(); });
+                pumpUntil (engine, [&] { return loaded; });
+                expect (loaded, "the capture loads");
+                session.markEdited();
+                eq->findParameter ("captureLevel")->setValue (1.0f);
+                eq->findParameter ("realClip")->setValue (1.0f);
+                inspector.refresh();
+                shot ("fx-g7-capture-loaded", { 1160, 53, 272, 575 }, 6.0);
+
+                juce::TextButton* remove = nullptr;
+                std::function<void (juce::Component&)> find = [&] (juce::Component& c)
+                {
+                    if (auto* b = dynamic_cast<juce::TextButton*> (&c); b != nullptr && b->getTitle() == "Remove")
+                        remove = b;
+
+                    for (auto* child : c.getChildren())
+                        find (*child);
+                };
+                find (inspector);
+                expect (remove != nullptr && remove->isVisible(), "Remove shows with a capture");
+
+                if (remove != nullptr)
+                {
+                    remove->triggerClick();
+                    pumpUntil (engine, [&] { return eq->getLoadedFileInfo() == "DSP only"; }, 3000);
+                    expectEquals (eq->getLoadedFileInfo(), juce::String ("DSP only"), "removed from the inspector");
+                    expect (session.getShow().patches[0].mainLane().blocks[4].file.isEmpty(), "and the show forgets the file");
+                }
+
+                eq->findParameter ("captureLevel")->setValue (0.0f);
+                eq->findParameter ("realClip")->setValue (0.0f);
+            }
+
+            // A long capture name: one line with "…" in the header (at 330 px) and the inspector,
+            // all of it in the tooltips (fx-g7-long-names).
+            {
+                const auto capture = temp.getChildFile ("Buffer 9V Klon-style clean boost, bright switch on (Adrian, rig 2).nam");
+                expect (juce::File (ENCORE_NAM_EXAMPLE_MODELS).getChildFile ("wavenet_a1_standard.nam").copyFileTo (capture));
+                auto loaded = false;
+                eq->loadFileAsync (capture, [&] (juce::String e) { loaded = e.isEmpty(); });
+                pumpUntil (engine, [&] { return loaded; });
+                expect (loaded);
+
+                session.pickPreset (4, "factory:midPush", library);   // the board's header: "Preset: Mid push"
+                BlockPanel longPanel (*eq);
+                longPanel.getExpressionPedal = [] (const juce::String& id) { return id == "g800" ? 2 : 0; };
+                window.addAndMakeVisible (longPanel);
+                longPanel.setFxUnit (session, 4, library, [] { return true; }, [] (bool) {});
+                longPanel.setBounds (266, 236, 886, 544);
+                longPanel.refresh();
+                const auto drawn = longPanel.createComponentSnapshot ({ 0, 0, 886, 26 }, false, 1.0f);
+                writeSnapshot (drawn, "fx-g7-long-names-header");
+
+                if (const auto image = stageTarget ("fx-g7-long-names"); image.isValid())
+                {
+                    const auto mean = meanDiff (image, { 266, 236, 886, 26 }, drawn);
+                    logMessage ("fx-g7-long-names header: mean difference " + juce::String (mean, 2));
+                    expectLessThan (mean, 6.0, "fx-g7-long-names header");
+                }
+
+                shot ("fx-g7-long-names", { 1160, 53, 272, 575 }, 6.0);
+                window.removeChildComponent (&longPanel);
+                session.removeBlockFile (4);
+                pumpUntil (engine, [&] { return eq->getLoadedFileInfo() == "DSP only"; }, 3000);
+            }
+
             window.removeChildComponent (&inspector);
         }
 
@@ -615,6 +705,14 @@ public:
             session.setLayoutWidgets (id, { stomps });
             session.setDefaultLayout (id);
             pumpUntil (engine, [&] { return ! session.isBuilding(); });
+
+            // The board's values (its mini curve draws them).
+            {
+                const std::pair<const char*, float> board[] { { "g100", 0.0f }, { "g200", 1.0f }, { "g400", 3.0f }, { "g800", 6.0f },
+                                                              { "g1k6", 4.0f }, { "g3k2", 1.0f }, { "g6k4", -1.0f }, { "level", 2.0f } };
+                for (const auto& [paramId, db] : board)
+                    engine.getChain()->getBlocks()[4]->findParameter (paramId)->setValue (db);
+            }
 
             StageView view (engine, session);
             view.setBounds (0, 0, theme::size::referenceWidth, theme::size::referenceHeight);

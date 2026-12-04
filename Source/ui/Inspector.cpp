@@ -459,10 +459,11 @@ public:
                     characterField.set (text, tone);
                 }
 
-                // Remove while the show names a capture; Capture level only with one playing.
-                if (removeButton.isVisible() != requested)
+                // Remove while there is a capture, here or only named by the show;
+                // Capture level only with one playing.
+                if (removeButton.isVisible() != (requested || loaded))
                 {
-                    removeButton.setVisible (requested);
+                    removeButton.setVisible (requested || loaded);
                     relayout = true;
                 }
 
