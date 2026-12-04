@@ -19,6 +19,7 @@ namespace keys
     static constexpr auto layoutInspector = "layoutEditorInspector";
     static constexpr auto settingsTab = "settingsTab";
     static constexpr auto routing     = "routing";
+    static constexpr auto pedalEqCurve = "pedalEqCurveShown";
     static constexpr auto mixerView = "mixerViewOpen";   // replaces "outputStripsFull" (v3.2: the Compact | Full toggle is gone)
 }
 
@@ -103,6 +104,8 @@ bool AppSettings::hasRouting() const
 
 bool AppSettings::getMixerViewOpen() const           { return file().getBoolValue (keys::mixerView, false); }
 void AppSettings::setMixerViewOpen (bool open)       { file().setValue (keys::mixerView, open); }
+bool AppSettings::getPedalEqCurveShown() const       { return file().getBoolValue (keys::pedalEqCurve, true); }
+void AppSettings::setPedalEqCurveShown (bool shown)  { file().setValue (keys::pedalEqCurve, shown); }
 
 juce::String AppSettings::getSettingsTab() const               { return file().getValue (keys::settingsTab, "audio"); }
 void AppSettings::setSettingsTab (const juce::String& tab)      { file().setValue (keys::settingsTab, tab); }
