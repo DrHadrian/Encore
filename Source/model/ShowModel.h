@@ -253,7 +253,7 @@ struct ShowModel
     std::map<juce::String, std::map<juce::String, std::map<juce::String, float>>> presets;
 
     /** The show's copy of a user preset, or null. */
-    const std::map<juce::String, float>* findPreset (const juce::String& blockType, const juce::String& name) const;
+    const std::map<juce::String, float>* findPreset (const juce::String& blockType, const juce::String& presetName) const;
 
     /** Drops the preset copies no block (set A or B, any patch) uses. */
     void prunePresets();

@@ -286,10 +286,10 @@ const AmpPreset* ShowModel::findAmp (const juce::String& ampId) const
     return nullptr;
 }
 
-const std::map<juce::String, float>* ShowModel::findPreset (const juce::String& blockType, const juce::String& name) const
+const std::map<juce::String, float>* ShowModel::findPreset (const juce::String& blockType, const juce::String& presetName) const
 {
     if (const auto type = presets.find (blockType); type != presets.end())
-        if (const auto found = type->second.find (name); found != type->second.end())
+        if (const auto found = type->second.find (presetName); found != type->second.end())
             return &found->second;
 
     return nullptr;

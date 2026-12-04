@@ -9,6 +9,8 @@
 #include "ui/ChainStrip.h"
 #include "ui/kit/FxArt.h"
 #include "ui/kit/MenuHeader.h"
+#include "ui/kit/PedalEqFace.h"
+#include "ui/theme/FocusRings.h"
 #include "ui/theme/EncoreFxTheme.h"
 
 #include "TestSignals.h"
@@ -16,6 +18,52 @@
 
 namespace encore::test
 {
+
+namespace
+{
+    /** A target picture from the design package (docs/design/reference/target). */
+    juce::Image targetImage (const juce::String& name)
+    {
+        return juce::ImageFileFormat::loadFrom (juce::File (ENCORE_SOURCE_ROOT "/docs/design/reference/target").getChildFile (name + ".png"));
+    }
+
+    /** Mean difference (0-255, averaged over RGB) between `drawn` laid over
+        `area` of `target` and that area: docs/design/tools/ui-compare.py's
+        score (under 6 = the same drawing, different anti-aliasing). */
+    double meanDifference (const juce::Image& target, juce::Rectangle<int> area, const juce::Image& drawn, juce::Point<int> drawnOrigin)
+    {
+        juce::Image over (juce::Image::ARGB, area.getWidth(), area.getHeight(), true);
+        {
+            juce::Graphics g (over);
+            g.drawImageAt (target.getClippedImage (area), 0, 0);
+            g.drawImageAt (drawn, -drawnOrigin.x, -drawnOrigin.y);
+        }
+
+        double sum = 0.0;
+
+        for (int y = 0; y < area.getHeight(); ++y)
+            for (int x = 0; x < area.getWidth(); ++x)
+            {
+                const auto a = over.getPixelAt (x, y), b = target.getPixelAt (area.getX() + x, area.getY() + y);
+                sum += std::abs ((int) a.getRed() - (int) b.getRed()) + std::abs ((int) a.getGreen() - (int) b.getGreen())
+                     + std::abs ((int) a.getBlue() - (int) b.getBlue());
+            }
+
+        return sum / (3.0 * area.getWidth() * area.getHeight());
+    }
+
+    /** The targets' G7 (board G7Edit, geometry fx-g7-on.json): 200 Hz +1, 400 Hz +3, 800 Hz +6 (on
+        expression pedal 2), 1.6 kHz +4, 3.2 kHz +1, 6.4 kHz -1, Level +2. (The board calls this "Mid
+        push"; the engine's Mid push is 800 Hz +6, 1.6 kHz +4 only, and the engine wins: this is what
+        the target draws, to test the drawing.) */
+    kit::PedalEqFace::State boardState()
+    {
+        kit::PedalEqFace::State s;
+        s.db = { 0.0f, 1.0f, 3.0f, 6.0f, 4.0f, 1.0f, -1.0f, 2.0f };
+        s.pedal[3] = 2;
+        return s;
+    }
+}
 
 class PedalEqUiTests final : public juce::UnitTest
 {
@@ -127,6 +175,140 @@ public:
                 anyVisibleFx = anyVisibleFx || (t.family.isNotEmpty() && t.family != "Amp & cab");
 
             expect (anyVisibleFx || fxHeaders == 0, "no FX UNITS header while every unit is hidden");
+        }
+
+        beginTest ("The G7 face at 1.8 matches the targets' face (on, off, HOT, Q Wide, Input Pad and Boost, pressed)");
+        {
+            const ScopedEncoreLook look;
+            theme::focusRings::setVisibleForTests (false);
+
+            struct Case { const char* target; std::function<void (kit::PedalEqFace::State&)> set; bool pressed; };
+            const Case cases[] {
+                { "fx-g7-on", [] (auto&) {}, false },
+                { "fx-g7-off", [] (auto& s) { s.on = false; }, false },
+                { "fx-g7-hot", [] (auto& s) { s.hot = true; }, false },
+                { "fx-g7-q-wide", [] (auto& s) { s.wide = true; }, false },
+                { "fx-g7-input-pad", [] (auto& s) { s.input = 0; }, false },
+                { "fx-g7-input-boost", [] (auto& s) { s.input = 2; }, false },
+                { "fx-g7-pressed", [] (auto&) {}, true },
+            };
+
+            for (const auto& c : cases)
+            {
+                kit::PedalEqFace face (kit::PedalEqFace::Mode::interactive);
+                face.setScale (theme::fx::g7::stageScale);
+                auto state = boardState();
+                c.set (state);
+                face.setState (state);
+
+                if (c.pressed)
+                {
+                    // Held: the pressed strip, its last frame (-9 deg).
+                    face.holdTreadleForTests();
+                    face.advanceTreadleForTests (100.0);
+                }
+
+                const auto drawn = face.createComponentSnapshot (face.getLocalBounds(), false, 1.0f);
+                writeSnapshot (drawn, juce::String (c.target) + "-face");
+                const auto target = targetImage (c.target);
+                expect (target.isValid(), c.target);
+
+                if (! target.isValid())
+                    continue;
+
+                // fx-g7-on.json: the face box at (565, 387), 288 x 378; the component starts 32 face px (57.6) before it.
+                const auto faceInComponent = face.getFaceArea().getTopLeft().roundToInt();
+                const auto mean = meanDifference (target, { 565, 387, 288, 378 }, drawn, faceInComponent);
+                logMessage (juce::String (c.target) + ": face mean difference " + juce::String (mean, 2));
+                expectLessThan (mean, 6.0, c.target);
+            }
+        }
+
+        beginTest ("The faders: the 0 dB catch, the travel, keys, double-click; the switches; the treadle's timing");
+        {
+            const ScopedEncoreLook look;
+            kit::PedalEqFace face (kit::PedalEqFace::Mode::interactive);
+            face.setScale (theme::fx::g7::stageScale);
+            std::vector<std::pair<int, float>> moves;
+            face.onFaderMoved = [&] (int i, float db) { moves.push_back ({ i, db }); };
+
+            expectEquals (kit::PedalEqFace::catchValue (0.3f), 0.0f);
+            expectEquals (kit::PedalEqFace::catchValue (-0.29f), 0.0f);
+            expectEquals (kit::PedalEqFace::catchValue (0.31f), 0.31f);
+            expectWithinAbsoluteError (kit::PedalEqFace::faceYForDb (15.0f), 52.44f, 0.01f);
+            expectWithinAbsoluteError (kit::PedalEqFace::faceYForDb (-15.0f), 117.56f, 0.01f);
+            expectWithinAbsoluteError (kit::PedalEqFace::dbForFaceY (85.0f), 0.0f, 1.0e-4f);
+            expectWithinAbsoluteError (kit::PedalEqFace::faceYForDb (30.0f), 52.44f, 0.01f, "clamped to the travel");
+
+            auto* fader = face.getFader (3);
+            expect (fader != nullptr && fader->getWantsKeyboardFocus());
+            fader->keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+            expectWithinAbsoluteError (face.getState().db[3], 0.5f, 1.0e-4f);
+            fader->keyPressed (juce::KeyPress (juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier, 0));
+            expectWithinAbsoluteError (face.getState().db[3], 0.6f, 1.0e-4f);
+            fader->keyPressed (juce::KeyPress (juce::KeyPress::pageUpKey));
+            expectWithinAbsoluteError (face.getState().db[3], 3.6f, 1.0e-4f);
+            for (int i = 0; i < 10; ++i)
+                fader->keyPressed (juce::KeyPress (juce::KeyPress::pageUpKey));
+            expectWithinAbsoluteError (face.getState().db[3], 15.0f, 1.0e-4f, "stops at +15");
+            fader->keyPressed (juce::KeyPress (juce::KeyPress::deleteKey));
+            expectWithinAbsoluteError (face.getState().db[3], 0.0f, 1.0e-4f);
+            expect (! moves.empty() && moves.back().first == 3);
+
+            bool wide = false;
+            int input = 1;
+            face.onQChanged = [&] (bool w) { wide = w; };
+            face.onInputChanged = [&] (int i) { input = i; };
+            face.getQSwitch()->keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
+            expect (wide && face.getState().wide);
+            face.getQSwitch()->keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+            expect (! wide);
+            face.getInputSwitch()->keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+            expectEquals (input, 2);
+            face.getInputSwitch()->keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+            expectEquals (input, 2, "Boost is the top");
+            face.getInputSwitch()->keyPressed (juce::KeyPress (juce::KeyPress::downKey));
+            face.getInputSwitch()->keyPressed (juce::KeyPress (juce::KeyPress::downKey));
+            expectEquals (input, 0);
+
+            // The treadle (README §8): frames by angle; ease-in press, overshooting release.
+            expectEquals (kit::PedalEqFace::frameForAngle (0.0f), 2);
+            expectEquals (kit::PedalEqFace::frameForAngle (-9.0f), 20);
+            expectEquals (kit::PedalEqFace::frameForAngle (1.0f), 0);
+            expectWithinAbsoluteError (kit::PedalEqFace::cubicBezier (0.42f, 0.0f, 1.0f, 1.0f, 1.0f), 1.0f, 1.0e-4f);
+
+            int toggles = 0;
+            face.onTreadleToggled = [&] { ++toggles; };
+            face.getTreadle()->keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+            expect (face.isTreadleMoving() && face.isTreadlePressed());
+            face.advanceTreadleForTests (27.5);
+            expect (face.getTreadleAngle() < 0.0f && face.getTreadleAngle() > -9.0f, "half way down");
+            face.advanceTreadleForTests (30.0);   // 57.5 ms: down, then up again (a key)
+            expect (! face.isTreadlePressed());
+            expectEquals (toggles, 1, "Enter toggles once, at the bottom");
+
+            auto maxAngle = -100.0f;
+            for (int ms = 0; ms < 160; ms += 2)
+            {
+                face.advanceTreadleForTests (2.0);
+                maxAngle = juce::jmax (maxAngle, face.getTreadleAngle());
+            }
+
+            expectWithinAbsoluteError (maxAngle, 1.0f, 0.15f, "overshoots to about +1 deg");
+            face.advanceTreadleForTests (10.0);
+            expect (! face.isTreadleMoving());
+            expectEquals (face.getTreadleAngle(), 0.0f);
+        }
+
+        beginTest ("A still face (chain tile, Stage) has no controls and takes no clicks");
+        {
+            kit::PedalEqFace tile (kit::PedalEqFace::Mode::still);
+            tile.setScale (theme::fx::g7::tileScale);
+            expectEquals (tile.getNumChildComponents(), 0);
+            expect (tile.getFader (0) == nullptr && tile.getTreadle() == nullptr);
+            bool self = true, children = true;
+            tile.getInterceptsMouseClicks (self, children);
+            expect (! self && ! children);
         }
 
         beginTest ("Nothing of the art loads while the G7 plays (the audio thread never asks)");
