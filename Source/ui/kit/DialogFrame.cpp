@@ -330,13 +330,32 @@ juce::Rectangle<int> DialogOverlay::getFrameBounds() const
     // 1440 x 900).
     const auto inside = juce::Rectangle<int> (juce::jmax (0, w - 2), juce::jmax (0, h - 2))
                             .withCentre (getLocalBounds().getCentre());
+
+    if (topFor > 0)
+    {
+        const auto top = juce::jmax (area.getY(), (getHeight() - topFor) / 2);
+        // These boards centre the whole frame, border included (x 499 for 442 in 1440).
+        return { (getWidth() - w) / 2, juce::jmin (top, juce::jmax (area.getY(), area.getBottom() - h)), w, h };
+    }
+
     return inside.withSize (w, h);
+}
+
+void DialogOverlay::setTopFor (int referenceHeight)
+{
+    topFor = referenceHeight;
+    resized();
 }
 
 bool DialogOverlay::keyPressed (const juce::KeyPress& key)
 {
     frame.keyPressed (key);
     return true;
+}
+
+void DialogFrame::setCloseButtonShown (bool shown)
+{
+    closeButton.setVisible (shown);
 }
 
 void DialogOverlay::resized()
