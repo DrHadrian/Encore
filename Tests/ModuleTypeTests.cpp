@@ -192,7 +192,8 @@ public:
         {
             const auto* type = HiddenBlockTypeTests::findType (getBlockTypes(), PedalEqBlock::typeId);
             expect (type != nullptr && type->hidden && type->newModule);
-            expect (HiddenBlockTypeTests::findType (getMenuBlockTypes(), PedalEqBlock::typeId) == nullptr);
+            // Offered only in a rig-test build (never a release), before the rig test passes.
+            expect ((HiddenBlockTypeTests::findType (getMenuBlockTypes(), PedalEqBlock::typeId) == nullptr) != isRigTestBuild());
 
             auto block = createBlock (PedalEqBlock::typeId);
             expect (block != nullptr && block->getTypeId() == PedalEqBlock::typeId);
