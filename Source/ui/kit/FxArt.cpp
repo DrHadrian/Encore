@@ -137,6 +137,69 @@ juce::Image frame (const juce::String& path, int k, int numFrames, bool isOff)
     return strip.getClippedImage ({ 0, k * h, strip.getWidth(), h });
 }
 
+namespace
+{
+    juce::Image halve (const juce::Image& source)
+    {
+        const auto w = juce::jmax (1, source.getWidth() / 2), h = juce::jmax (1, source.getHeight() / 2);
+        juce::Image made (juce::Image::ARGB, w, h, true);
+        const juce::Image::BitmapData in (source, juce::Image::BitmapData::readOnly);
+        juce::Image::BitmapData out (made, juce::Image::BitmapData::writeOnly);
+
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x)
+            {
+                // Premultiplied channels average straight (alpha-correct).
+                int sum[4] {};
+
+                for (int dy = 0; dy < 2; ++dy)
+                    for (int dx = 0; dx < 2; ++dx)
+                    {
+                        const auto* p = reinterpret_cast<const juce::PixelARGB*> (in.getPixelPointer (juce::jmin (2 * x + dx, source.getWidth() - 1),
+                                                                                                         juce::jmin (2 * y + dy, source.getHeight() - 1)));
+                        sum[0] += p->getAlpha(); sum[1] += p->getRed(); sum[2] += p->getGreen(); sum[3] += p->getBlue();
+                    }
+
+                auto* q = reinterpret_cast<juce::PixelARGB*> (out.getPixelPointer (x, y));
+                q->setARGB ((juce::uint8) ((sum[0] + 2) / 4), (juce::uint8) ((sum[1] + 2) / 4), (juce::uint8) ((sum[2] + 2) / 4), (juce::uint8) ((sum[3] + 2) / 4));
+            }
+
+        return made;
+    }
+}
+
+juce::Image halved (const juce::String& path, int level, bool isOff)
+{
+    JUCE_ASSERT_MESSAGE_THREAD
+
+    if (level <= 0)
+        return isOff ? off (path) : get (path);
+
+    const auto key = juce::String (isOff ? "off:" : "") + path + "@" + juce::String (level);
+    auto& images = cache();
+
+    if (const auto found = images.find (key); found != images.end())
+        return found->second;
+
+    juce::Image made;
+
+    if (const auto above = halved (path, level - 1, isOff); above.isValid())
+        made = halve (above);
+
+    images[key] = made;
+    return made;
+}
+
+int levelFor (int sourceWidth, float deviceWidth) noexcept
+{
+    auto level = 0;
+
+    while (deviceWidth > 0.0f && (float) (sourceWidth >> (level + 1)) >= deviceWidth && level < 8)
+        ++level;
+
+    return level;
+}
+
 juce::StringArray names()
 {
     juce::StringArray all;

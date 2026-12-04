@@ -675,12 +675,18 @@ void PedalEqFace::stepTreadle (double now)
 //==============================================================================
 void PedalEqFace::paintLayer (juce::Graphics& g, const juce::String& file, juce::Rectangle<float> faceRect, bool dimmable) const
 {
-    const auto image = dimmable && ! state.on ? fxArt::off ("g7/" + file) : fxArt::get ("g7/" + file);
+    const auto isOff = dimmable && ! state.on;
+    const auto full = isOff ? fxArt::off ("g7/" + file) : fxArt::get ("g7/" + file);
 
-    if (image.isValid())
+    if (full.isValid())
     {
+        // Drawn small (the chain tile), from the art halved to just above the
+        // size on screen, so the slots and print don't alias.
+        const auto dest = toLocal (faceRect);
+        const auto device = dest.getWidth() * (float) g.getInternalContext().getPhysicalPixelScaleFactor();
+        const auto image = fxArt::halved ("g7/" + file, fxArt::levelFor (full.getWidth(), device), isOff);
         g.setOpacity (1.0f);   // drawImage takes the current colour's opacity (the hover overlay's 6 %)
-        g.drawImage (image, toLocal (faceRect), juce::RectanglePlacement::stretchToFit);
+        g.drawImage (image, dest, juce::RectanglePlacement::stretchToFit);
     }
 }
 

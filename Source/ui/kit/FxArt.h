@@ -31,6 +31,17 @@ juce::Image off (const juce::String& path);
     a null image when out of range. */
 juce::Image frame (const juce::String& path, int k, int numFrames, bool isOff = false);
 
+/** The layer (or its off look) halved `level` times, each pixel the mean of
+    the four under it (premultiplied), made once and cached: drawn small (the
+    chain tile at 0.4 is a tenth of the art), one bilinear step from 4x
+    aliases the thin slots and print; a browser's area filter doesn't.
+    level 0 = the art itself. */
+juce::Image halved (const juce::String& path, int level, bool isOff = false);
+
+/** The level to draw an image `sourceWidth` px wide at `deviceWidth` device
+    px: the most halvings that keep it at least as wide. */
+int levelFor (int sourceWidth, float deviceWidth) noexcept;
+
 /** Every file built in, sorted ("g7/geq_body.png", ...). */
 juce::StringArray names();
 
