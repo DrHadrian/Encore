@@ -7,11 +7,17 @@
 
 #include "engine/blocks/CabIrBlock.h"
 #include "engine/blocks/NamAmpBlock.h"
+#include "engine/blocks/PedalEqBlock.h"
 #include "engine/blocks/SplitBlocks.h"
+#include "session/PresetLibrary.h"
+#include "session/ShowSession.h"
 #include "ui/ChainStrip.h"
+#include "ui/FxPresets.h"
+#include "ui/PedalEqStage.h"
 #include "ui/kit/AmpTemplates.h"
 #include "ui/kit/Chip.h"
 #include "ui/theme/EncoreFonts.h"
+#include "ui/theme/EncoreFxTheme.h"
 #include "ui/theme/EncoreLookAndFeel.h"
 #include "ui/theme/Paint.h"
 
@@ -30,6 +36,23 @@ namespace
     }
 
     bool isAmp (const Block& b)  { return b.getTypeId() == NamAmpBlock::typeId; }
+
+    /** An FX Unit's BlockType (its plain name and model), or null. */
+    const BlockType* fxType (const Block& b)
+    {
+        for (const auto& t : getBlockTypes())
+            if (t.id == b.getTypeId() && t.newModule && t.model.isNotEmpty())
+                return &t;
+
+        return nullptr;
+    }
+
+    constexpr int fxHeaderGap = 6;                          // between the FX header's buttons (target fx-g7-on)
+    constexpr int fxChipGap = 8;                            // label to NOT HERE / OFF (fx-g7-off)
+    constexpr int fxChipH = 16;                             // the header chip (fx-g7-off)
+    constexpr int fxSegmentW = 23;                          // A and B: 22 inside, sharing a 1 px border (46 the pair)
+    constexpr int fxPresetMenuW = 250;                      // the preset menu (fx-g7-preset-menu)
+    constexpr juce::uint32 fxHeaderSeparator = 0xff3A3A3F;  // 1 x 14 before the CPU text
     bool isMerge (const Block& b) { return b.getTypeId() == MergeBlock::typeId; }
 
     const juce::String& middot()
@@ -537,8 +560,14 @@ BlockPanel::BlockPanel (Block& blockToEdit) : block (blockToEdit)
     const auto* plugin = dynamic_cast<const PluginBlock*> (&block);
     auto shown = 0;
 
+    // The G7 draws its own controls (its face and curve): no knobs.
+    auto* g7 = dynamic_cast<PedalEqBlock*> (&block);
+
     for (auto& p : block.getParameters())
     {
+        if (g7 != nullptr)
+            break;
+
         if (plugin != nullptr && shown++ >= size::pluginPanelKnobs)
             break;
 
@@ -635,6 +664,24 @@ BlockPanel::BlockPanel (Block& blockToEdit) : block (blockToEdit)
     if (isAmp (block))
         setAmpFace (kit::ampTemplates::defaultFace());
 
+    // The G7: its curve and pedal in place of the gear (fx-g7-README §4).
+    if (g7 != nullptr)
+    {
+        gear->setVisible (false);
+        pedalEq = std::make_unique<PedalEqStage> (*g7);
+        pedalEq->getExpressionPedal = [this] (const juce::String& id) { return getExpressionPedal != nullptr ? getExpressionPedal (id) : 0; };
+        pedalEq->onExpressionMenu = [this] (const juce::String& id, juce::Component& target) { showExpressionMenu (id, target); };
+        pedalEq->onEdited = [this]
+        {
+            updateFxHeader();
+
+            if (onEdited != nullptr)
+                onEdited();
+        };
+        pedalEq->onPowerToggled = [this] { updateHeader(); };
+        addAndMakeVisible (*pedalEq);
+    }
+
     refresh();
 }
 
@@ -726,12 +773,21 @@ void BlockPanel::setAmpFace (const AmpPreset& amp)
 
 void BlockPanel::KnobMenu::mouseDown (const juce::MouseEvent& e)
 {
-    if (! e.mods.isPopupMenu() || panel.onExpressionChosen == nullptr)
+    if (! e.mods.isPopupMenu())
         return;
 
-    const auto id = control.parameter.getSpec().id;
-    const auto current = panel.getExpressionPedal != nullptr ? panel.getExpressionPedal (id) : 0;
-    juce::Component::SafePointer<BlockPanel> safe (&panel);
+    panel.showExpressionMenu (control.parameter.getSpec().id, control.faceKnob != nullptr ? static_cast<juce::Component&> (*control.faceKnob)
+                                                                                          : static_cast<juce::Component&> (*control.knob));
+}
+
+void BlockPanel::showExpressionMenu (const juce::String& id, juce::Component& target)
+{
+    if (onExpressionChosen == nullptr)
+        return;
+
+    const auto* parameter = block.findParameter (id);
+    const auto current = getExpressionPedal != nullptr ? getExpressionPedal (id) : 0;
+    juce::Component::SafePointer<BlockPanel> safe (this);
 
     juce::PopupMenu pedals;
 
@@ -745,10 +801,9 @@ void BlockPanel::KnobMenu::mouseDown (const juce::MouseEvent& e)
         });
 
     juce::PopupMenu menu;
-    menu.addSectionHeader (control.parameter.getSpec().name);
+    menu.addSectionHeader (parameter != nullptr ? parameter->getSpec().name : id);
     menu.addSubMenu ("Expression pedal (heel = min, toe = max)", pedals);
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (control.faceKnob != nullptr ? static_cast<juce::Component*> (control.faceKnob)
-                                                                                                     : control.knob.get()));
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target));
 }
 
 void BlockPanel::setStatusLight (juce::String text, std::function<bool()> isLit)
@@ -842,6 +897,16 @@ juce::String BlockPanel::headerLabel() const
     if (isMerge (block))
         return kind;
 
+    // An FX Unit: "Pedal EQ · G7 · DSP only" or the capture's name (fx-g7-README §4).
+    if (const auto* type = fxType (block))
+    {
+        auto label = type->displayName + middot() + type->model;
+
+        if (block.getFileSlot() != nullptr)
+            label << middot() << (shownFile == "(none)" ? juce::String ("DSP only") : shownFile);
+
+        return label;
+    }
 
     if (block.getFileSlot() != nullptr)
         return kind + middot() + shownFile;
@@ -856,8 +921,15 @@ juce::uint32 BlockPanel::headerDot() const
 
 void BlockPanel::updateHeader()
 {
-    setHeader (headerLabel(), shownCpu);
+    // An FX Unit's header draws its CPU text itself, between its buttons.
+    setHeader (headerLabel(), isFxUnit() ? juce::String() : shownCpu);
     setHeaderDot (headerDot());
+
+    if (isFxUnit())
+    {
+        updateFxHeader();
+        repaint (getHeaderBounds());
+    }
 }
 
 void BlockPanel::refresh()
@@ -921,8 +993,11 @@ void BlockPanel::refresh()
     if (block.getFileSlot() != nullptr)
     {
         const auto file = block.getLoadedFile();
+        const auto requested = block.getRequestedFile();
         const auto name = loading ? juce::String (juce::String (juce::CharPointer_UTF8 ("Loading\xe2\x80\xa6")))
-                                  : (file == juce::File() ? juce::String ("(none)") : file.getFileNameWithoutExtension());
+                        : file != juce::File()   ? file.getFileNameWithoutExtension()
+                        : requested.isNotEmpty() && isFxUnit() ? juce::File::createFileWithoutCheckingPath (requested).getFileNameWithoutExtension()
+                                                 : juce::String ("(none)");
         const auto info = loading ? juce::String() : block.getLoadedFileInfo();
 
         if (name != shownFile || info != shownInfo)
@@ -969,6 +1044,12 @@ void BlockPanel::refresh()
 
     if (cabColumn != nullptr)
         cabColumn->refresh();
+
+    if (pedalEq != nullptr)
+        pedalEq->refresh();
+
+    if (fx != nullptr)
+        updateFxHeader();
 
     // The merge's summary lines, when a value moved.
     if (isMerge (block))
@@ -1091,9 +1172,16 @@ void BlockPanel::resized()
         loadButton.setBounds (header.removeFromRight (w).withTrimmedTop ((header.getHeight() - size::buttonSmallHeight) / 2)
                                                         .withHeight (size::buttonSmallHeight + size::buttonDrop));
         setHeaderRightInset (w + size::outGap);
+        header.removeFromRight (fxHeaderGap);
     }
 
+    if (fx != nullptr)
+        layOutFxHeader (header);
+
     layOutGear();
+
+    if (pedalEq != nullptr)
+        pedalEq->setBounds (getContentBounds());
 }
 
 void BlockPanel::layOutGear()
@@ -1128,6 +1216,387 @@ void BlockPanel::layOutGear()
         cabColumn->setTransform (juce::AffineTransform::scale (gearScale)
                                      .translated (left + (float) (gear->getWidth() + size::cabGap) * gearScale,
                                                   bottom - (float) cabColumn->getHeight() * gearScale));
+}
+
+} // namespace encore
+
+//==============================================================================
+// FX Units: the header's Preset ▾, A | B, Curve, CPU text and chips (U1).
+
+namespace encore
+{
+
+bool BlockPanel::isFxUnit() const noexcept
+{
+    return fxType (block) != nullptr;
+}
+
+void BlockPanel::setFxUnit (ShowSession& session, int blockIndex, PresetLibrary& library,
+                            std::function<bool()> curveShown, std::function<void (bool)> setCurveShown)
+{
+    if (! isFxUnit())
+        return;
+
+    fx = std::make_unique<FxContext> (FxContext { session, blockIndex, library, std::move (curveShown), std::move (setCurveShown) });
+
+    for (auto* b : { &presetButton, &aButton, &bButton, &curveButton })
+    {
+        theme::setVariant (*b, theme::Variant::small);
+        b->setWantsKeyboardFocus (true);
+        addAndMakeVisible (*b);
+    }
+
+    theme::setButtonIcon (presetButton, theme::Icon::chevronDown, 9.0f, true);   // 9 px, 6 px after the text (fx-g7-on)
+    presetButton.onClick = [this] { showPresetMenu(); };
+    presetButton.setTitle ("Preset");
+
+    aButton.setButtonText ("A");
+    bButton.setButtonText ("B");
+    theme::setSegment (aButton, theme::Segment::first);
+    theme::setSegment (bButton, theme::Segment::last);
+    aButton.setTooltip ("Plays set A. Right-click to copy one set onto the other.");
+    bButton.setTooltip ("Plays set B. Right-click to copy one set onto the other.");
+
+    for (auto* b : { &aButton, &bButton })
+    {
+        b->setClickingTogglesState (false);
+        b->onClick = [this, b]
+        {
+            const auto wantB = b == &bButton;
+
+            if (wantB != this->fx->session.isBPlaying (this->fx->blockIndex))
+            {
+                this->fx->session.switchAB (this->fx->blockIndex);
+                refresh();
+            }
+        };
+        b->addMouseListener (this, false);
+    }
+
+    curveButton.setButtonText ("Curve");
+    curveButton.setClickingTogglesState (true);
+    curveButton.setTooltip ("Shows the response curve above the pedal (remembered on this computer)");
+    curveButton.setVisible (pedalEq != nullptr);
+    curveButton.onClick = [this]
+    {
+        const auto show = curveButton.getToggleState();
+
+        if (pedalEq != nullptr)
+            pedalEq->setCurveShown (show);
+
+        if (fx->setCurveShown != nullptr)
+            fx->setCurveShown (show);
+    };
+
+    if (pedalEq != nullptr)
+    {
+        const auto show = fx->curveShown == nullptr || fx->curveShown();
+        curveButton.setToggleState (show, juce::dontSendNotification);
+        pedalEq->setCurveShown (show);
+    }
+
+    // Load capture… stays the panel's file button.
+    if (block.getFileSlot() != nullptr)
+        loadButton.setButtonText (juce::String (juce::CharPointer_UTF8 ("Load capture\xe2\x80\xa6")));
+
+    updateHeader();
+    resized();
+}
+
+void BlockPanel::mouseDown (const juce::MouseEvent& e)
+{
+    // Right-click on A or B: the copy menu.
+    if (fx != nullptr && e.mods.isPopupMenu() && (e.eventComponent == &aButton || e.eventComponent == &bButton))
+        showABMenu (*e.eventComponent);
+}
+
+void BlockPanel::showABMenu (juce::Component& target)
+{
+    juce::Component::SafePointer<BlockPanel> safe (this);
+    juce::PopupMenu menu;
+
+    for (const auto aToB : { true, false })
+        menu.addItem (aToB ? "Copy A to B" : "Copy B to A", [safe, aToB]
+        {
+            if (safe != nullptr && safe->fx != nullptr)
+            {
+                safe->fx->session.copyAB (safe->fx->blockIndex, aToB);
+                safe->refresh();
+            }
+        });
+
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target));
+}
+
+juce::PopupMenu BlockPanel::buildPresetMenu (int& highlightId)
+{
+    juce::Component::SafePointer<BlockPanel> safe (this);
+
+    return fxPresets::buildMenu (fx->session, fx->blockIndex, block, fx->library,
+                                 [safe] (fxPresets::Item item)
+                                 {
+                                     if (safe != nullptr)
+                                         safe->doPresetAction ((int) item.action, item.presetRef);
+                                 },
+                                 highlightId);
+}
+
+void BlockPanel::showPresetMenu()
+{
+    if (fx == nullptr)
+        return;
+
+    int highlight = 0;
+    auto menu = buildPresetMenu (highlight);
+
+    // The button looks pressed while its menu is open (fx-g7-README §1).
+    presetButton.setToggleState (true, juce::dontSendNotification);
+    juce::Component::SafePointer<BlockPanel> safe (this);
+
+    auto options = juce::PopupMenu::Options().withTargetComponent (&presetButton)
+                                             .withMinimumWidth (fxPresetMenuW)
+                                             .withMaximumNumColumns (1);
+
+    if (highlight != 0)
+        options = options.withInitiallySelectedItem (highlight);
+
+    menu.showMenuAsync (options, [safe] (int)
+    {
+        if (safe != nullptr)
+            safe->presetButton.setToggleState (false, juce::dontSendNotification);
+    });
+}
+
+void BlockPanel::doPresetAction (int actionNumber, const juce::String& presetRef)
+{
+    using fxPresets::Action;
+    using Kind = fxPresets::Dialog::Kind;
+
+    if (fx == nullptr)
+        return;
+
+    auto& session = fx->session;
+    auto& library = fx->library;
+    const auto index = fx->blockIndex;
+    const auto type = block.getTypeId();
+    const auto unit = fxType (block) != nullptr ? fxType (block)->displayName : block.getName();
+    const auto picked = fxPresets::pickedName (session, index, block);
+    juce::Component::SafePointer<BlockPanel> safe (this);
+
+    const auto afterEdit = [safe]
+    {
+        if (safe != nullptr)
+        {
+            safe->refresh();
+
+            if (safe->onEdited != nullptr)
+                safe->onEdited();
+        }
+    };
+
+    const auto taken = [&library, type] (const juce::String& name) { return library.exists (type, name); };
+
+    switch ((Action) actionNumber)
+    {
+        case Action::pick:
+            session.pickPreset (index, presetRef, library);
+            afterEdit();
+            break;
+
+        case Action::back:
+            session.backToPreset (index);
+            afterEdit();
+            break;
+
+        case Action::saveChanges:
+            session.savePreset (index, picked, library);
+            afterEdit();
+            break;
+
+        case Action::keep:
+            session.keepPresetOnComputer (type, presetRef, library);
+            afterEdit();
+            break;
+
+        case Action::saveNew:
+        {
+            auto* sessionPtr = &session;
+            auto* libraryPtr = &library;
+
+            fxPresets::show (*this, std::make_unique<fxPresets::Dialog> (
+                Kind::save, unit, fxPresets::proposedName (session, index, block, library), nullptr,
+                [safe, sessionPtr, libraryPtr, index, unit, type, afterEdit] (juce::String name)
+                {
+                    if (name.isEmpty() || safe == nullptr)
+                        return;
+
+                    // A name that exists asks first: Replace "My lead"?
+                    if (libraryPtr->exists (type, name))
+                    {
+                        fxPresets::show (*safe, std::make_unique<fxPresets::Dialog> (
+                            Kind::replace, unit, name, nullptr,
+                            [sessionPtr, libraryPtr, index, name, afterEdit] (juce::String answer)
+                            {
+                                if (answer.isNotEmpty())
+                                {
+                                    sessionPtr->savePreset (index, name, *libraryPtr);
+                                    afterEdit();
+                                }
+                            }));
+                        return;
+                    }
+
+                    sessionPtr->savePreset (index, name, *libraryPtr);
+                    afterEdit();
+                }));
+            break;
+        }
+
+        case Action::rename:
+        {
+            auto* sessionPtr = &session;
+            auto* libraryPtr = &library;
+
+            fxPresets::show (*this, std::make_unique<fxPresets::Dialog> (
+                Kind::rename, unit, presetRef, [taken, presetRef] (const juce::String& name) { return name != presetRef && taken (name); },
+                [sessionPtr, libraryPtr, type, presetRef, afterEdit] (juce::String name)
+                {
+                    if (name.isNotEmpty() && name != presetRef)
+                    {
+                        sessionPtr->renamePreset (type, presetRef, name, *libraryPtr);
+                        afterEdit();
+                    }
+                }));
+            break;
+        }
+
+        case Action::remove:
+        {
+            auto* sessionPtr = &session;
+            auto* libraryPtr = &library;
+
+            fxPresets::show (*this, std::make_unique<fxPresets::Dialog> (
+                Kind::remove, unit, presetRef, nullptr,
+                [sessionPtr, libraryPtr, type, presetRef, afterEdit] (juce::String answer)
+                {
+                    if (answer.isNotEmpty())
+                    {
+                        sessionPtr->deletePreset (type, presetRef, *libraryPtr);
+                        afterEdit();
+                    }
+                }));
+            break;
+        }
+    }
+}
+
+juce::String BlockPanel::fxChip() const
+{
+    // NOT HERE: the show's capture isn't on this computer. OFF: asleep.
+    if (block.getFileSlot() != nullptr && block.getRequestedFile().isNotEmpty() && block.getLoadedFile() == juce::File() && ! loading)
+        return "NOT HERE";
+
+    return block.isEnabled() ? juce::String() : juce::String ("OFF");
+}
+
+void BlockPanel::updateFxHeader()
+{
+    if (fx == nullptr)
+        return;
+
+    const auto text = fxPresets::buttonText (fx->session, fx->blockIndex, block);
+    const auto b = fx->session.isBPlaying (fx->blockIndex);
+    const auto chip = fxChip();
+
+    if (text != shownPresetText)
+    {
+        shownPresetText = text;
+        presetButton.setButtonText (text);
+        presetButton.setTooltip (text);
+        resized();
+    }
+
+    if (b != shownB || aButton.getToggleState() == b)   // (first time: both untoggled)
+    {
+        shownB = b;
+        aButton.setToggleState (! b, juce::dontSendNotification);
+        bButton.setToggleState (b, juce::dontSendNotification);
+    }
+
+    if (chip != shownChip)
+    {
+        shownChip = chip;
+        resized();   // the label makes room for the chip
+        repaint (getHeaderBounds());
+    }
+}
+
+void BlockPanel::layOutFxHeader (juce::Rectangle<int> header)
+{
+    // Right to left (target fx-g7-on): [Load capture…] 6 [CPU] 6 | 6 [Curve] 8 [A|B] 6 [Preset ▾].
+    // `header` ends where the file button (and its 6 px) begin.
+    const auto h = size::buttonSmallHeight;
+    const auto top = header.getY() + (header.getHeight() - h) / 2;
+    const auto cpuW = shownCpu.isEmpty() ? 0 : (int) std::ceil (textWidth (font (type::paneHeaderNote), shownCpu));
+
+    cpuArea = header.removeFromRight (cpuW).withY (header.getY()).withHeight (header.getHeight());
+    separatorXPos = -1;
+
+    // The separator only goes with the CPU text (fx-g7-off: neither when off).
+    if (cpuW > 0)
+    {
+        header.removeFromRight (fxHeaderGap + 1);
+        separatorXPos = header.getRight();
+        header.removeFromRight (fxHeaderGap);
+    }
+
+    if (curveButton.isVisible())
+    {
+        const auto w = curveButton.getBestWidthForHeight (h);
+        curveButton.setBounds (header.removeFromRight (w).getX(), top, w, h + size::buttonDrop);
+        header.removeFromRight (fxHeaderGap);
+    }
+
+    bButton.setBounds (header.removeFromRight (fxSegmentW).getX(), top, fxSegmentW, h + size::buttonDrop);
+    aButton.setBounds (header.removeFromRight (fxSegmentW).getX(), top, fxSegmentW, h + size::buttonDrop);
+    header.removeFromRight (fxHeaderGap);
+
+    const auto w = presetButton.getBestWidthForHeight (h);
+    presetButton.setBounds (header.removeFromRight (w).getX(), top, w, h + size::buttonDrop);
+
+    // The label (and its chip) stop before the Preset button.
+    const auto chipRoom = shownChip.isEmpty() ? 0 : (int) std::ceil (kit::chipWidth (shownChip)) + fxChipGap;
+    setHeaderRightInset (getHeaderBounds().getRight() - size::paneHeaderPadR - presetButton.getX() + fxHeaderGap + chipRoom);
+}
+
+void BlockPanel::paintOverChildren (juce::Graphics& g)
+{
+    if (fx == nullptr)
+        return;
+
+    const auto header = getHeaderBounds();
+
+    // The separator: 1 × 14, centred in the header.
+    if (separatorXPos >= 0)
+    {
+        g.setColour (paint::c (fxHeaderSeparator));
+        g.fillRect (separatorXPos, header.getCentreY() - 7, 1, 14);
+    }
+
+    if (shownCpu.isNotEmpty())
+        paint::text (g, shownCpu, cpuArea.toFloat(), type::paneHeaderNote, colour::textMuted, juce::Justification::centredRight);
+
+    // NOT HERE / OFF, 10 px after the label (which the pane draws).
+    if (shownChip.isNotEmpty())
+    {
+        const auto labelLeft = (float) (header.getX() + size::paneHeaderPadL + size::headerDot + size::rowGap);
+        const auto chipW = kit::chipWidth (shownChip);
+        const auto labelRoom = (float) (presetButton.getX() - fxHeaderGap) - labelLeft - chipW - (float) fxChipGap;
+        const auto labelW = juce::jmin (textWidth (font (type::paneHeader), paint::caps (type::paneHeader, headerLabel())), labelRoom);
+        const auto chip = juce::Rectangle<float> (labelLeft + labelW + (float) fxChipGap, (float) header.getCentreY() - (float) fxChipH / 2.0f,
+                                                  chipW, (float) fxChipH);
+        kit::paintChip (g, chip, shownChip, shownChip == "OFF" ? kit::ChipStyle::off : kit::ChipStyle::amber);
+    }
 }
 
 } // namespace encore

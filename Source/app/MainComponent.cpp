@@ -411,6 +411,7 @@ MainComponent::MainComponent (AppSettings& s, std::unique_ptr<juce::AudioIODevic
 
     // The amp builder (F8): this computer's amp library beside the settings.
     ampLibrary = std::make_unique<AmpLibrary> (settings.getFolder().getChildFile ("Amps"));
+    presetLibrary = std::make_unique<PresetLibrary> (settings.getFolder().getChildFile ("presets"));   // fx-g7-README §5
     ampBuilder = std::make_unique<AmpBuilderView> (*session, *ampLibrary);
     ampBuilder->onClose = [this] { setAmpBuilderVisible (false); };
     ampBuilder->onSaved = [this] (const AmpPreset& saved)
@@ -806,6 +807,12 @@ void MainComponent::showSelectedBlock()
                     safe->session->setExpression (index, id, pedal);
             });
         };
+
+        // FX Units: Preset ▾, A | B and (the G7) Curve in the header.
+        if (presetLibrary != nullptr)
+            blockPanel->setFxUnit (*session, index, *presetLibrary,
+                                   [this] { return settings.getPedalEqCurveShown(); },
+                                   [this] (bool shown) { settings.setPedalEqCurveShown (shown); });
 
         // Behind the stage view: the panel is rebuilt whenever the patch
         // changes, also while the stage view is showing.

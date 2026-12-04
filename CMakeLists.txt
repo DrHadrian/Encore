@@ -456,6 +456,10 @@ target_sources(EncoreUi PRIVATE
     Source/ui/kit/PedalEqCurve.h
     Source/ui/PedalEqCurveData.cpp
     Source/ui/PedalEqCurveData.h
+    Source/ui/PedalEqStage.cpp
+    Source/ui/PedalEqStage.h
+    Source/ui/FxPresets.cpp
+    Source/ui/FxPresets.h
     Source/ui/kit/AmpFace.cpp
     Source/ui/kit/AmpFace.h
     Source/ui/kit/AmpTemplates.cpp
@@ -683,6 +687,7 @@ if(ENCORE_BUILD_TESTS)
         Tests/UiSnapshot.h
         Tests/UiSnapshotTests.cpp
         Tests/PedalEqUiTests.cpp
+        Tests/PedalEqStageTests.cpp
         Tests/FxPresetTests.cpp
         Tests/MenuWindowTests.cpp
         Tests/ScreenCapture.cpp

@@ -16,8 +16,14 @@
 #include "ui/kit/KnobView.h"
 #include "ui/kit/Pane.h"
 
+#include <optional>
+
 namespace encore
 {
+
+class PedalEqStage;
+class PresetLibrary;
+class ShowSession;
 
 /** The block stage (docs/design/SCREENS.md §4.3): the selected block as a
     piece of gear. The header shows whether the block is on (dot), what it
@@ -69,6 +75,31 @@ public:
     void setAmpFace (const AmpPreset&);
     kit::AmpFaceView* getAmpFace() const noexcept;
 
+    /** FX Units (U1, fx-g7-README §4-5): the block header's Preset ▾ with its
+        menu and dialogs, A | B, and (the G7) the Curve toggle, done through
+        the session on the block at `blockIndex` of the active patch and this
+        computer's preset library. Whether the curve shows is per computer:
+        `curveShown` asks, `setCurveShown` keeps the choice. Not called for
+        other blocks. */
+    void setFxUnit (ShowSession&, int blockIndex, PresetLibrary&,
+                    std::function<bool()> curveShown, std::function<void (bool)> setCurveShown);
+
+    /** The G7's block stage, if this block is a Pedal EQ (tests). */
+    PedalEqStage* getPedalEqStage() const noexcept { return pedalEq.get(); }
+
+    /** The FX header's buttons (tests): Preset, A, B, Curve. */
+    juce::TextButton* getPresetButton() noexcept { return fx != nullptr ? &presetButton : nullptr; }
+    juce::TextButton* getAButton() noexcept { return fx != nullptr ? &aButton : nullptr; }
+    juce::TextButton* getBButton() noexcept { return fx != nullptr ? &bButton : nullptr; }
+    juce::TextButton* getCurveButton() noexcept { return pedalEq != nullptr ? &curveButton : nullptr; }
+
+    /** The preset menu as it would open now, and its highlighted item (tests). */
+    juce::PopupMenu buildPresetMenu (int& highlightId);
+
+    /** The expression pedal menu for a parameter, aimed at `target` (a knob,
+        a G7 fader or curve point). */
+    void showExpressionMenu (const juce::String& paramId, juce::Component& target);
+
     /** Loads a file into the block as if picked in the chooser. */
     void loadFile (const juce::File& file);
 
@@ -81,6 +112,8 @@ public:
     float getGearScale() const noexcept { return gearScale; }
 
     void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
+    void mouseDown (const juce::MouseEvent&) override;
     void resized() override;
 
 private:
@@ -110,6 +143,23 @@ private:
     class Gear;
     class CabColumn;
 
+    struct FxContext
+    {
+        ShowSession& session;
+        int blockIndex;
+        PresetLibrary& library;
+        std::function<bool()> curveShown;
+        std::function<void (bool)> setCurveShown;
+    };
+
+    void showPresetMenu();
+    void doPresetAction (int action, const juce::String& presetRef);
+    void showABMenu (juce::Component& target);
+    void updateFxHeader();
+    void layOutFxHeader (juce::Rectangle<int> header);
+    juce::String fxChip() const;
+    bool isFxUnit() const noexcept;
+
     void chooseFile();
     void setLoading (bool isLoading);
     void updateHeader();
@@ -123,6 +173,13 @@ private:
     std::vector<std::unique_ptr<Control>> controls;
     std::vector<std::unique_ptr<KnobMenu>> knobMenus;
     std::unique_ptr<Gear> gear;
+    std::unique_ptr<PedalEqStage> pedalEq;   // the G7's curve and pedal (in place of the gear)
+    std::unique_ptr<FxContext> fx;
+    juce::TextButton presetButton, aButton, bButton, curveButton;
+    juce::String shownPresetText, shownChip;
+    juce::Rectangle<int> cpuArea;            // the FX header's CPU text (drawn here, not by the pane)
+    int separatorXPos = 0;
+    bool shownB = false;
     std::unique_ptr<CabColumn> cabColumn;
     float gearScale = 1.0f;
 
