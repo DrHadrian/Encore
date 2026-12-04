@@ -19,6 +19,10 @@ on:
       soak_seconds:
         description: Seconds of simulated playing for the soak test (14400 = a 4-hour show)
         default: '120'
+      rig_test:
+        description: Rig-test build (hidden FX Units waiting for Adrian's rig test are offered; never a release)
+        type: boolean
+        default: false
 
 # A newer run for the same branch or pull request replaces one still going.
 concurrency:
@@ -134,6 +138,7 @@ jobs:
           -DCMAKE_C_COMPILER_LAUNCHER=sccache -DCMAKE_CXX_COMPILER_LAUNCHER=sccache
           -DCMAKE_POLICY_DEFAULT_CMP0141=NEW -DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=Embedded
           -DENCORE_PCH=OFF -DENCORE_LTO=${{ env.ENCORE_LTO }}
+          -DENCORE_RIG_TEST=${{ inputs.rig_test && 'ON' || 'OFF' }}
 
       - name: Build (${{ matrix.config }})
         run: cmake --build build --target ${{ matrix.targets }}
@@ -168,7 +173,7 @@ jobs:
         if: matrix.config == 'Release'
         uses: actions/upload-artifact@v4
         with:
-          name: Encore-windows-x64
+          name: ${{ inputs.rig_test && 'Encore-windows-x64-rig-test' || 'Encore-windows-x64' }}
           path: build/Encore_artefacts/Release/Encore.exe
           if-no-files-found: error
 

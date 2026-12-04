@@ -53,12 +53,27 @@ bool isNewModuleBlockType (const juce::String& blockType)
     return false;
 }
 
+bool isRigTestBuild() noexcept
+{
+   #if ENCORE_RIG_TEST
+    return true;
+   #else
+    return false;
+   #endif
+}
+
+bool isOfferedForRigTest (const BlockType& type) noexcept
+{
+    // Units whose UI is done and waits for the rig test (BUILD-PLAN-MODULES §1).
+    return isRigTestBuild() && type.hidden && type.id == PedalEqBlock::typeId;
+}
+
 std::vector<BlockType> getMenuBlockTypes()
 {
     std::vector<BlockType> menu;
 
     for (const auto& type : getBlockTypes())
-        if (! type.hidden)
+        if (! type.hidden || isOfferedForRigTest (type))
             menu.push_back (type);
 
     return menu;

@@ -6,6 +6,7 @@
 // docs/design/tools/ui-compare.py.
 
 #include "engine/blocks/PedalEqBlock.h"
+#include "session/PatchBuilder.h"
 #include "ui/ChainStrip.h"
 #include "ui/kit/FxArt.h"
 #include "ui/kit/MenuHeader.h"
@@ -162,7 +163,19 @@ public:
 
             // The real menu leaves hidden types out, and a family with no visible unit shows no header.
             for (const auto& t : getMenuBlockTypes())
-                expect (! t.hidden, t.id);
+                expect (! t.hidden || isOfferedForRigTest (t), t.id);
+
+            // Only a rig-test build (never a release) offers the Pedal EQ before the rig test.
+            const auto* g7Type = [] () -> const BlockType*
+            {
+                for (const auto& t : getBlockTypes())
+                    if (t.id == PedalEqBlock::typeId)
+                        return &t;
+                return nullptr;
+            }();
+            expect (g7Type != nullptr && g7Type->hidden, "the Pedal EQ stays hidden until the rig test");
+            expect (g7Type != nullptr && isOfferedForRigTest (*g7Type) == isRigTestBuild());
+            logMessage (isRigTestBuild() ? "a rig-test build: the Pedal EQ is offered" : "not a rig-test build: the Pedal EQ isn't offered");
 
             juce::PopupMenu real;
             ChainStrip::addBlockTypes (real, getMenuBlockTypes(), nullptr);

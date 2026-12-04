@@ -42,15 +42,16 @@ public:
             expect (findType (menu, EngineProbeBlock::typeId) == nullptr);
 
             for (const auto& t : menu)
-                expect (! t.hidden, t.id);
+                expect (! t.hidden || isOfferedForRigTest (t), t.id);
 
-            // The menu players see is what it was before the module base.
+            // The menu players see is what it was before the module base (a
+            // rig-test build adds the Pedal EQ, waiting for Adrian's rig test).
             juce::StringArray ids;
 
             for (const auto& t : menu)
                 ids.add (t.id);
 
-            expectEquals (ids.joinIntoString (","), juce::String ("nam,cab,gate,eq,delay"));
+            expectEquals (ids.joinIntoString (","), juce::String (isRigTestBuild() ? "nam,cab,gate,eq,delay,pedalEq" : "nam,cab,gate,eq,delay"));
         }
 
         beginTest ("createBlock still makes a hidden type");

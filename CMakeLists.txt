@@ -281,6 +281,16 @@ target_sources(EncoreEngine PRIVATE
 target_include_directories(EncoreEngine PUBLIC Source)
 target_link_libraries(EncoreEngine PUBLIC EncoreJuce nam_core)   # (their usage; the programs link their objects)
 
+# A rig-test build for Adrian (BUILD-PLAN-MODULES §1): hidden FX Units whose UI
+# is done are in the Add block menu, and the window title says so. Never a
+# release: off by default, and CI turns it on only when a run asks for it.
+option(ENCORE_RIG_TEST "Rig-test build: offer the hidden FX Units waiting for the rig test (never a release)" OFF)
+
+if(ENCORE_RIG_TEST)
+    message(WARNING "ENCORE_RIG_TEST is ON: hidden FX Units are offered. A rig-test build, never a release.")
+    target_compile_definitions(EncoreEngine PRIVATE ENCORE_RIG_TEST=1)
+endif()
+
 # ------------------------------------------------------------------------------
 # The app
 # ------------------------------------------------------------------------------
