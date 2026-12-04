@@ -282,7 +282,7 @@ juce::String PedalEqBlock::getLoadedFileInfo() const
         info << ", " << juce::String (capture->sides[0]->getModelRate() / 1000.0, 1) << " kHz (converted)";
 
     if (const auto cpu = capture->getCpuLoadPerSide(); cpu > 0.0)
-        info << ", ~" << juce::String (cpu * 100.0, 1) << " % CPU per side";
+        info << ", ~" << juce::String (cpu * 100.0, 1) << "% CPU per side";   // as "0.6% CPU" in the header
 
     return info;
 }
