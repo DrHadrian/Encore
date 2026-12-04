@@ -235,8 +235,10 @@ public:
 
         beginTest ("Remove capture: back to DSP only, and the show forgets the file (save and reload: still DSP only)");
         {
+            // A real capture (NAM's example model) under a pedal's name.
             const auto capture = temp.getChildFile ("Buffer 9V.nam");
-            capture.replaceWithText ("{}");
+            const juce::File example (juce::File (ENCORE_NAM_EXAMPLE_MODELS).getChildFile ("wavenet_a1_standard.nam"));
+            expect (example.copyFileTo (capture), "the example capture is there");
             const auto showFolder = temp.getChildFile ("Capture.encore");
 
             {

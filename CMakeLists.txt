@@ -452,6 +452,10 @@ target_sources(EncoreUi PRIVATE
     Source/ui/kit/MenuHeader.h
     Source/ui/kit/PedalEqFace.cpp
     Source/ui/kit/PedalEqFace.h
+    Source/ui/kit/PedalEqCurve.cpp
+    Source/ui/kit/PedalEqCurve.h
+    Source/ui/PedalEqCurveData.cpp
+    Source/ui/PedalEqCurveData.h
     Source/ui/kit/AmpFace.cpp
     Source/ui/kit/AmpFace.h
     Source/ui/kit/AmpTemplates.cpp

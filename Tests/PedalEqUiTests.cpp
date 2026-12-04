@@ -10,6 +10,8 @@
 #include "ui/kit/FxArt.h"
 #include "ui/kit/MenuHeader.h"
 #include "ui/kit/PedalEqFace.h"
+#include "ui/kit/PedalEqCurve.h"
+#include "ui/PedalEqCurveData.h"
 #include "ui/theme/FocusRings.h"
 #include "ui/theme/EncoreFxTheme.h"
 
@@ -298,6 +300,77 @@ public:
             face.advanceTreadleForTests (10.0);
             expect (! face.isTreadleMoving());
             expectEquals (face.getTreadleAngle(), 0.0f);
+        }
+
+        beginTest ("The curve (Input + bands + Level) matches the targets' curve: on, extremes, a drag with its readout");
+        {
+            const ScopedEncoreLook look;
+            theme::focusRings::setVisibleForTests (false);
+
+            struct Case { const char* target; std::array<float, 8> db; bool wide; int dragged; };
+            const Case cases[] {
+                { "fx-g7-on",       { 0.0f, 1.0f, 3.0f, 6.0f, 4.0f, 1.0f, -1.0f, 2.0f }, false, -1 },
+                { "fx-g7-q-wide",   { 0.0f, 1.0f, 3.0f, 6.0f, 4.0f, 1.0f, -1.0f, 2.0f }, true, -1 },
+                { "fx-g7-extremes", { 15.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, -15.0f, 0.0f }, false, -1 },
+                { "fx-g7-drag",     { 0.0f, 1.0f, 3.0f, 7.5f, 4.0f, 1.0f, -1.0f, 2.0f }, false, 3 },
+            };
+
+            for (const auto& c : cases)
+            {
+                PedalEqBlock eq;
+                eq.prepare (test::spec);
+
+                for (int b = 0; b < PedalEqBlock::numBands; ++b)
+                    eq.findParameter (PedalEqBlock::bandIds[(size_t) b])->setValue (c.db[(size_t) b]);
+
+                eq.findParameter ("level")->setValue (c.db[7]);
+                eq.findParameter ("qMode")->setValue (c.wide ? 1.0f : 0.0f);
+
+                kit::PedalEqCurve curve;
+                curve.setBounds (0, 0, theme::fx::g7::curveW, theme::fx::g7::curveH);
+                curve.setResponse (pedalEqCurve::response (eq, 600));
+                curve.setPoints (pedalEqCurve::points (eq, [] (const juce::String& id) { return id == "g800" ? 2 : 0; }));
+                curve.setReadoutFor (c.dragged);
+
+                if (c.dragged >= 0)
+                    expectEquals (curve.getReadoutText(), juce::String (juce::CharPointer_UTF8 ("800 Hz \xc2\xb7 +7.5 dB \xc2\xb7 EXP 2")));
+
+                const auto drawn = curve.createComponentSnapshot (curve.getLocalBounds(), false, 1.0f);
+                const auto target = targetImage (c.target);
+                expect (target.isValid(), c.target);
+
+                if (target.isValid())
+                {
+                    const auto mean = meanDifference (target, { 409, 270, 600, 104 }, drawn, {});
+                    logMessage (juce::String (c.target) + ": curve mean difference " + juce::String (mean, 2));
+                    expectLessThan (mean, 6.0, c.target);
+                }
+            }
+
+            // The points: where the dots sit, the grab areas, the touch area.
+            PedalEqBlock eq;
+            eq.findParameter ("g800")->setValue (6.0f);
+            eq.findParameter ("level")->setValue (2.0f);
+            eq.findParameter ("input")->setValue (2.0f);   // Boost +6
+            const auto pts = pedalEqCurve::points (eq, nullptr);
+            expectEquals (pts[3].gainDb, 6.0f);
+            expectEquals (pts[3].shownDb, 14.0f, "gain + Level + Input");
+            expectEquals (kit::PedalEqCurve::grabRadius (false), 13.0f);
+            expectEquals (kit::PedalEqCurve::grabRadius (true), 22.0f);
+
+            kit::PedalEqCurve curve;
+            curve.setBounds (0, 0, 600, 104);
+            curve.setPoints (pts);
+            auto* handle = curve.getPoint (3);
+            expect (handle != nullptr && handle->getWidth() == 44, "the handle covers the touch area");
+            expect (handle->hitTest (22 + 12, 22), "12 px from the dot: a mouse grabs it");
+            expect (! handle->hitTest (22 + 15, 22), "15 px from the dot: a mouse doesn't");
+
+            float moved = 0.0f;
+            curve.onPointMoved = [&] (int i, float db) { if (i == 3) moved = db; };
+            handle->keyPressed (juce::KeyPress (juce::KeyPress::downKey));
+            expectWithinAbsoluteError (moved, 5.5f, 1.0e-4f);
+            expectWithinAbsoluteError (curve.getPoints()[3].shownDb, 13.5f, 1.0e-4f, "the dot follows at once");
         }
 
         beginTest ("A still face (chain tile, Stage) has no controls and takes no clicks");
