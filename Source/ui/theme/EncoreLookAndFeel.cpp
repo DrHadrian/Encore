@@ -297,7 +297,9 @@ juce::Font EncoreLookAndFeel::getTextButtonFont (juce::TextButton& button, int b
 
 int EncoreLookAndFeel::getTextButtonWidthToFitText (juce::TextButton& b, int buttonHeight)
 {
-    auto w = juce::roundToInt (textWidth (getTextButtonFont (b, buttonHeight), b.getButtonText())) + size::buttonPadX * 2 + 2;
+    const auto small = effectiveVariant (b) == Variant::small || buttonHeight <= size::buttonSmallHeight;
+    auto w = juce::roundToInt (textWidth (getTextButtonFont (b, buttonHeight), b.getButtonText()))
+           + (small ? size::buttonSmallPadX : size::buttonPadX) * 2 + 2;
 
     if (const auto icon = buttonIcon (b))
         w += juce::roundToInt (std::get<1> (*icon) + iconGapOf (b));

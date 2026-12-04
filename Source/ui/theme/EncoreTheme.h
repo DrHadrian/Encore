@@ -406,6 +406,7 @@ namespace size
     constexpr int buttonSmallHeight = 18;    // "Full list", "Load amp...", "Reset counters" in panes
     constexpr int buttonRadius      = 5;
     constexpr int buttonPadX        = 10;
+    constexpr int buttonSmallPadX   = 7;     // small buttons: text + 7 + 7 + the border (every target: Full list 50.8, Curve 46.3)
     constexpr int buttonCompactPadX = 4;          // option grids (amp builder): text 4 px in, one line (board: padding 0 4, nowrap)
     constexpr float buttonCompactMinSqueeze = 0.85f;   // and squeezed this far before it is cut
     constexpr int toolbarButtonH    = 26;    // segmented mode switch in Edit/Layout
