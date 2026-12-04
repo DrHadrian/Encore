@@ -50,6 +50,7 @@ namespace
     constexpr int fxHeaderGap = 6;                          // between the FX header's buttons (target fx-g7-on)
     constexpr int fxChipGap = 8;                            // label to NOT HERE / OFF (fx-g7-off)
     constexpr int fxChipH = 16;                             // the header chip (fx-g7-off)
+    constexpr int fxCpuSlotW = 49;                          // "0.6% CPU" (fx-g7-on: 49.4)
     constexpr int fxSegmentW = 23;                          // A and B: 22 inside, sharing a 1 px border (46 the pair)
     constexpr juce::uint32 fxHeaderSeparator = 0xff3A3A3F;  // 1 x 14 before the CPU text
     bool isMerge (const Block& b) { return b.getTypeId() == MergeBlock::typeId; }
@@ -1254,6 +1255,8 @@ void BlockPanel::setFxUnit (ShowSession& session, int blockIndex, PresetLibrary&
     bButton.setButtonText ("B");
     theme::setSegment (aButton, theme::Segment::first);
     theme::setSegment (bButton, theme::Segment::last);
+    theme::setLetterButton (aButton, true);   // 10.5 / 600 (fx-ab)
+    theme::setLetterButton (bButton, true);
     aButton.setTooltip (juce::String (juce::CharPointer_UTF8 ("Play A \xc2\xb7 right-click to copy A to B or B to A")));
     bButton.setTooltip (juce::String (juce::CharPointer_UTF8 ("Play B \xc2\xb7 right-click to copy A to B or B to A")));
     aButton.setTitle ("A");
@@ -1409,7 +1412,10 @@ void BlockPanel::layOutFxHeader (juce::Rectangle<int> header)
     // `header` ends where the file button (and its 6 px) begin.
     const auto h = size::buttonSmallHeight;
     const auto top = header.getY() + (header.getHeight() - h) / 2;
-    const auto cpuW = shownCpu.isEmpty() ? 0 : (int) std::ceil (textWidth (font (type::paneHeaderNote), shownCpu));
+    // The CPU text's room is steady, so the buttons don't move as the figure
+    // changes: the board's 49 for "0.6% CPU", more only for a wider text (right-aligned).
+    const auto cpuTextW = shownCpu.isEmpty() ? 0.0f : textWidth (font (type::paneHeaderNote), shownCpu);
+    const auto cpuW = shownCpu.isEmpty() ? 0 : cpuTextW <= (float) fxCpuSlotW + 1.5f ? fxCpuSlotW : juce::roundToInt (cpuTextW);
 
     cpuArea = header.removeFromRight (cpuW).withY (header.getY()).withHeight (header.getHeight());
     separatorXPos = -1;
@@ -1429,8 +1435,9 @@ void BlockPanel::layOutFxHeader (juce::Rectangle<int> header)
         header.removeFromRight (fxHeaderGap);
     }
 
-    bButton.setBounds (header.removeFromRight (fxSegmentW).getX(), top, fxSegmentW, h + size::buttonDrop);
-    aButton.setBounds (header.removeFromRight (fxSegmentW).getX(), top, fxSegmentW, h + size::buttonDrop);
+    // The pair's border sits round its 18 px buttons: 20 high, from a px above (fx-ab, fx-g7-on).
+    bButton.setBounds (header.removeFromRight (fxSegmentW).getX(), top - 1, fxSegmentW, h + 2);
+    aButton.setBounds (header.removeFromRight (fxSegmentW).getX(), top - 1, fxSegmentW, h + 2);
     header.removeFromRight (fxHeaderGap);
 
     const auto w = presetButton.getBestWidthForHeight (h);

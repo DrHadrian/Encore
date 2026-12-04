@@ -7,11 +7,14 @@
 #include "engine/blocks/CabIrBlock.h"
 #include "engine/blocks/NamAmpBlock.h"
 #include "engine/blocks/NoiseGateBlock.h"
+#include "engine/blocks/PedalEqBlock.h"
 #include "engine/blocks/PluginBlock.h"
 #include "engine/blocks/SplitBlocks.h"
 #include "session/PluginCatalog.h"
 #include "ui/kit/Chip.h"
 #include "ui/kit/MenuHeader.h"
+#include "ui/PedalEqCurveData.h"
+#include "ui/theme/EncoreFxTheme.h"
 #include "ui/theme/Paint.h"
 
 namespace encore
@@ -159,6 +162,11 @@ kit::UtilityTileInfo ChainStrip::describePlugin (const Block& block)
     return info;
 }
 
+namespace
+{
+    constexpr int g7OffChipTop = 64;   // the OFF chip on a G7 tile, from its top (fx-g7-tile-off)
+}
+
 void ChainStrip::rebuildTiles()
 {
     views.clear();
@@ -177,6 +185,17 @@ void ChainStrip::rebuildTiles()
 
         view.component().setTitle (b->getName());
         addAndMakeVisible (view.component());
+
+        // The G7 (fx-g7-tile-*): the static pedal at 0.4 with the tile treadle;
+        // the tile keeps the only click (no control inside a control).
+        if (dynamic_cast<const PedalEqBlock*> (b.get()) != nullptr)
+        {
+            view.gear->setVisible (false);
+            view.g7 = std::make_unique<kit::PedalEqFace> (kit::PedalEqFace::Mode::still);
+            view.g7->setScale (theme::fx::g7::tileScale);
+            view.g7->setTileTreadle (true);
+            addAndMakeVisible (*view.g7);
+        }
         views.push_back (std::move (view));
     }
 }
@@ -187,6 +206,12 @@ void ChainStrip::updateTile (TileView& view, const Block& block)
         view.gear->setBlock (describe (block));
     else
         view.utility->setInfo (describePlugin (block));
+
+    if (auto* g7 = dynamic_cast<const PedalEqBlock*> (&block); g7 != nullptr && view.g7 != nullptr)
+    {
+        const auto index = (int) (&view - views.data());
+        view.g7->setState (pedalEqCurve::faceState (*g7, [this, index] (const juce::String& id) { return session.getExpressionPedal (index, id); }));
+    }
 }
 
 void ChainStrip::refresh()
@@ -206,6 +231,13 @@ void ChainStrip::refresh()
             state << "|";
         }
     }
+
+    // The G7 tiles' caps, switches and LEDs follow the block (an expression
+    // pedal, a scene, HOT); the face repaints only when its state changed.
+    if (chain != nullptr)
+        for (size_t i = 0; i < chain->getBlocks().size() && i < views.size(); ++i)
+            if (views[i].g7 != nullptr)
+                updateTile (views[i], *chain->getBlocks()[i]);
 
     if (state != lastState)
     {
@@ -320,9 +352,19 @@ void ChainStrip::resized()
     {
         views[i].component().setBounds (tiles[i]);
 
+        if (auto* face = views[i].g7.get())
+        {
+            // Its cast shadow hangs round the tile.
+            const auto margin = (int) kit::PedalEqFace::marginFor (theme::fx::g7::tileScale);
+            face->setTopLeftPosition (tiles[i].getX() - margin, tiles[i].getY() - margin);
+        }
+
         // Path B, while the split has it off: dimmed.
         const auto dim = split && rowOf ((int) i) == 2 && ! chain->getBlocks()[(size_t) chain->getSplitIndex()]->isEnabled();
         views[i].component().setAlpha (dim ? state::disabledAlpha : 1.0f);
+
+        if (views[i].g7 != nullptr)
+            views[i].g7->setAlpha (dim ? state::disabledAlpha : 1.0f);
     }
 
     addTile = { x, mainY, size::plusTileW, size::tileH };
@@ -384,7 +426,7 @@ void ChainStrip::paint (juce::Graphics& g)
     {
         if (view.utility != nullptr)
             kit::UtilityTile::paintShadow (g, view.utility->getBounds().toFloat());
-        else if (view.gear->getBlock().shape == kit::BlockInfo::Shape::pedal)
+        else if (view.g7 == nullptr && view.gear->getBlock().shape == kit::BlockInfo::Shape::pedal)   // the G7 casts its own
             kit::GearPlaceholder::paintPedalShadow (g, view.gear->getBounds().toFloat());
     }
 
@@ -405,6 +447,16 @@ void ChainStrip::paintOverChildren (juce::Graphics& g)
         const auto r = pathRows[1].toFloat();
         kit::paintChip (g, { r.getRight() - (float) size::pathOffRight - w, r.getY(), w, (float) size::tagChipH }, text, kit::ChipStyle::off);
     }
+
+    // A G7 that's off: OFF on its tile, under the treadle's print (fx-g7-tile-off).
+    for (size_t i = 0; i < views.size() && i < tiles.size(); ++i)
+        if (views[i].g7 != nullptr && ! views[i].g7->getState().on)
+        {
+            const auto text = juce::String ("OFF");
+            const auto w = kit::chipWidth (text);
+            const auto t = tiles[i].toFloat();
+            kit::paintChip (g, { t.getCentreX() - w * 0.5f, t.getY() + (float) g7OffChipTop, w, (float) size::tagChipH }, text, kit::ChipStyle::off);
+        }
 
     if (const auto bounds = selectedBounds(); ! bounds.isEmpty())
     {

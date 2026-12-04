@@ -13,7 +13,9 @@
 #include "session/PresetLibrary.h"
 #include "session/ShowSession.h"
 #include "ui/BlockPanel.h"
+#include "ui/ChainStrip.h"
 #include "ui/Inspector.h"
+#include "ui/StageView.h"
 #include "ui/FxPresets.h"
 #include "ui/PedalEqStage.h"
 #include "ui/theme/EncoreFxTheme.h"
@@ -158,8 +160,8 @@ public:
             logMessage ("Preset " + at (panel.getPresetButton()).toString() + "  A " + at (panel.getAButton()).toString()
                         + "  B " + at (panel.getBButton()).toString() + "  Curve " + at (panel.getCurveButton()).toString());
             expectWithinAbsoluteError (at (panel.getCurveButton()).getRight(), 985, 2);
-            expectWithinAbsoluteError (at (panel.getAButton()).getX(), 887, 2);
-            expectWithinAbsoluteError (at (panel.getBButton()).getRight(), 933, 2);
+            expectWithinAbsoluteError (at (panel.getAButton()).getX(), 887, 1);
+            expectWithinAbsoluteError (at (panel.getBButton()).getRight(), 933, 1);
 
             compare ("fx-g7-on", header, "header", 6.0);
         }
@@ -216,6 +218,54 @@ public:
             compare ("fx-g7-off", header, "header", 6.0);
             g7->setEnabled (true);
             panel.refresh();
+        }
+
+        beginTest ("A / B as the boards (fx-ab): the pair 46 x 20, the playing one pressed; right-click copies");
+        {
+            // The pair with its border, 46 x 20 (fx-g7-on: at 886.6, 239).
+            const auto pair = [&panel]
+            {
+                const auto a = panel.getAButton()->getBounds(), b = panel.getBButton()->getBounds();
+                return a.getUnion (b);
+            };
+            expectEquals (pair().getWidth(), 46);
+            expectEquals ((pair() + panel.getPosition()).toString(), juce::Rectangle<int> (887, 239, 46, 20).toString());   // the board's 886.6
+
+            // In the header, as fx-g7-on (A plays) and fx-g7-b draw it; fx-ab has the same pair on the board's backdrop.
+            const auto abShot = [&] (const juce::String& target, const juce::String& what)
+            {
+                panel.refresh();
+                const auto drawn = panel.createComponentSnapshot (pair(), false, 1.0f);
+                writeSnapshot (drawn, "fx-ab-" + what);
+                const auto image = stageTarget (target);
+
+                if (image.isValid())
+                {
+                    const auto mean = meanDiff (image, pair() + panel.getPosition(), drawn);
+                    logMessage (target + " A | B (" + what + "): mean difference " + juce::String (mean, 2));
+                    // A 46 x 20 crop of two letters: the board lays the pair at 886.6, a 0.4 px
+                    // shift moves every edge (the whole header is under 4); 9 here.
+                    expectLessThan (mean, 9.0, target + " " + what);
+                }
+            };
+
+            abShot ("fx-g7-on", "a-plays");
+            expect (session.switchAB (4));
+            abShot ("fx-g7-b", "b-plays");
+            expect (session.switchAB (4));
+            panel.refresh();
+
+            // A click on the one not playing switches; on the playing one, nothing.
+            panel.getAButton()->triggerClick();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            expect (! session.isBPlaying (4), "A was playing: still A");
+            panel.getBButton()->triggerClick();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            expect (session.isBPlaying (4), "B plays");
+            expect (panel.getBButton()->getToggleState() && ! panel.getAButton()->getToggleState());
+            panel.getAButton()->triggerClick();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            expect (! session.isBPlaying (4));
         }
 
         beginTest ("The smallest window (1180 x 720): the pedal scales to fit, about 0.96");
@@ -450,6 +500,143 @@ public:
             inspector.refresh();
 
             window.removeChildComponent (&inspector);
+        }
+
+        beginTest ("The chain tile: the still G7 at 0.4 with the tile treadle; selected; off with its OFF chip");
+        {
+            ChainStrip strip (session);
+            window.addAndMakeVisible (strip);
+            strip.setBounds (266, 89, 886, 139);
+            strip.setChain (engine.getChain());
+            strip.refresh();
+
+            kit::PedalEqFace* face = nullptr;
+
+            for (auto* c : strip.getChildren())
+                if (auto* f = dynamic_cast<kit::PedalEqFace*> (c))
+                    face = f;
+
+            expect (face != nullptr, "the G7 tile draws the G7");
+
+            if (face != nullptr)
+            {
+                bool self = true, children = true;
+                face->getInterceptsMouseClicks (self, children);
+                expect (! self && ! children, "the tile keeps the only click");
+                const auto tile = (face->getFaceArea() + face->getPosition().toFloat()).getSmallestIntegerContainer();
+                expectEquals (tile.getWidth(), 64);
+                expectEquals (tile.getHeight(), 84);
+
+                const auto tileShot = [&] (const juce::String& target, int around, double limit)
+                {
+                    strip.refresh();
+                    const auto area = tile.expanded (around);
+                    const auto drawn = strip.createComponentSnapshot (area, false, 1.0f);
+                    writeSnapshot (drawn, target);
+                    const auto image = stageTarget (target);
+
+                    if (image.isValid())
+                    {
+                        const auto mean = meanDiff (image, juce::Rectangle<int> (8, 8, 64, 84).expanded (around), drawn);
+                        logMessage (target + ": mean difference " + juce::String (mean, 2));
+                        expectLessThan (mean, limit, target);
+                    }
+                };
+
+                strip.selectBlock (0);
+                tileShot ("fx-g7-tile-on", 0, 6.0);
+                strip.selectBlock (4);
+                tileShot ("fx-g7-tile-selected", 6, 8.0);   // with the strip's backdrop round the outline
+                strip.selectBlock (0);
+
+                auto* eq = engine.getChain()->getBlocks()[4].get();
+                eq->setEnabled (false);
+                tileShot ("fx-g7-tile-off", 0, 6.0);
+                eq->setEnabled (true);
+                strip.refresh();
+            }
+
+            window.removeChildComponent (&strip);
+        }
+
+        beginTest ("Stage: a G7 alone on its stomp shows its mini curve; at 45 % when off");
+        {
+            const auto id = session.addLayout ("G7", {});
+            StageWidget stomps;
+            stomps.type = StageWidgetType::stomps;
+            stomps.x = 0;
+            stomps.y = 4;
+            stomps.width = 12;
+            stomps.height = 8;
+            session.setLayoutWidgets (id, { stomps });
+            session.setDefaultLayout (id);
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+
+            StageView view (engine, session);
+            view.setBounds (0, 0, theme::size::referenceWidth, theme::size::referenceHeight);
+
+            const auto stompShot = [&] (const juce::String& target)
+            {
+                for (int i = 0; i < 3; ++i)
+                    view.update ({});
+
+                const auto drawn = view.createComponentSnapshot (view.getLocalBounds(), false, 1.0f);
+
+                // The tile's top edge: the first run of its border colour 80 px or longer
+                // (on: #FF3B30, 2 px; off: #3A3A3F, 1 px), between the corners' curves.
+                const auto on = target.endsWith ("on");
+                const auto isEdge = [on] (juce::Colour c)
+                {
+                    return on ? (c.getRed() > 200 && c.getGreen() < 100 && c.getBlue() < 90)
+                              : (std::abs (c.getRed() - 58) <= 2 && std::abs (c.getGreen() - 58) <= 2 && std::abs (c.getBlue() - 63) <= 2);
+                };
+                juce::Point<int> at { -1, -1 };
+                int width = 0;
+
+                // Only in the widget: grid rows 4-12, columns 0-12 (the left half, below the toolbar).
+                for (int y = 250; y < drawn.getHeight() && at.x < 0; ++y)
+                    for (int x = 0; x < 760; ++x)
+                    {
+                        int run = 0;
+
+                        while (x + run < 760 && isEdge (drawn.getPixelAt (x + run, y)))
+                            ++run;
+
+                        if (run >= 80)
+                        {
+                            at = { x, y };
+                            width = run;
+                            break;
+                        }
+
+                        x += run;
+                    }
+
+                expect (at.x >= 0, target + ": the stomp tile");
+
+                if (at.x < 0)
+                    return;
+
+                const auto tile = juce::Rectangle<int> (at.x - (112 - width) / 2, at.y, 112, 172);
+                const auto crop = drawn.getClippedImage (tile.expanded (8));
+                writeSnapshot (crop, target);
+                logMessage (target + ": top edge " + juce::String (width) + " px at " + at.toString());
+                expectWithinAbsoluteError (width, 92, 6, "the tile at its reference size (112 wide, radius 10)");
+                const auto image = stageTarget (target);
+
+                if (image.isValid())
+                {
+                    // Inside the tile (the stage's own backdrop differs from the board's).
+                    const auto mean = meanDiff (image, { 8, 8, 112, 172 }, crop.getClippedImage ({ 8, 8, 112, 172 }));
+                    logMessage (target + ": mean difference " + juce::String (mean, 2));
+                    expectLessThan (mean, 8.0, target);
+                }
+            };
+
+            stompShot ("fx-g7-stomp-on");
+            engine.getChain()->getBlocks()[4]->setEnabled (false);
+            stompShot ("fx-g7-stomp-off");
+            engine.getChain()->getBlocks()[4]->setEnabled (true);
         }
 
         engine.audioDeviceStopped();

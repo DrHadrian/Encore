@@ -19,7 +19,7 @@ namespace
 
 juce::String PedalEqStage::paramIdFor (int fader)
 {
-    return fader < PedalEqBlock::numBands ? juce::String (PedalEqBlock::bandIds[(size_t) fader]) : juce::String ("level");
+    return pedalEqCurve::faderParamId (fader);
 }
 
 PedalEqStage::PedalEqStage (PedalEqBlock& b) : block (b)
@@ -127,24 +127,7 @@ void PedalEqStage::resized()
 void PedalEqStage::refresh()
 {
     // The face: values, the pedals that move them, Q, Input, on, HOT.
-    kit::PedalEqFace::State s;
-
-    for (int i = 0; i < kit::PedalEqFace::numFaders; ++i)
-    {
-        const auto id = paramIdFor (i);
-
-        if (const auto* p = block.findParameter (id))
-            s.db[(size_t) i] = p->getValue();
-
-        s.pedal[(size_t) i] = getExpressionPedal != nullptr ? getExpressionPedal (id) : 0;
-    }
-
-    const auto* q = block.findParameter ("qMode");
-    const auto* input = block.findParameter ("input");
-    s.wide = q != nullptr && q->getValue() >= 0.5f;
-    s.input = input != nullptr ? juce::roundToInt (input->getValue()) : 1;
-    s.on = block.isEnabled();
-    s.hot = block.isEnabled() && block.isHot();
+    auto s = pedalEqCurve::faceState (block, getExpressionPedal);
 
     // A fader being dragged keeps the value under the finger.
     if (draggedFader >= 0)

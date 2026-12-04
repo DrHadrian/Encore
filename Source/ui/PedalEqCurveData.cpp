@@ -16,7 +16,7 @@ namespace
         return rate > 0.0 ? rate : 48000.0;   // not prepared yet: what the app usually runs at
     }
 
-    float valueOf (const PedalEqBlock& block, const char* id)
+    float valueOf (const PedalEqBlock& block, const juce::String& id)
     {
         const auto* p = block.findParameter (id);
         return p != nullptr ? p->getValue() : 0.0f;
@@ -62,6 +62,29 @@ std::array<kit::PedalEqCurve::Point, kit::PedalEqCurve::numPoints>
     }
 
     return result;
+}
+
+juce::String faderParamId (int fader)
+{
+    return fader < PedalEqBlock::numBands ? juce::String (PedalEqBlock::bandIds[(size_t) fader]) : juce::String ("level");
+}
+
+kit::PedalEqFace::State faceState (const PedalEqBlock& block, const std::function<int (const juce::String&)>& pedalFor)
+{
+    kit::PedalEqFace::State s;
+
+    for (int i = 0; i < kit::PedalEqFace::numFaders; ++i)
+    {
+        const auto id = faderParamId (i);
+        s.db[(size_t) i] = valueOf (block, id);
+        s.pedal[(size_t) i] = pedalFor != nullptr ? pedalFor (id) : 0;
+    }
+
+    s.wide = valueOf (block, "qMode") >= 0.5f;
+    s.input = juce::roundToInt (valueOf (block, "input"));
+    s.on = block.isEnabled();
+    s.hot = block.isEnabled() && block.isHot();
+    return s;
 }
 
 } // namespace encore::pedalEqCurve

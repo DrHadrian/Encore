@@ -8,6 +8,7 @@
 #include "engine/core/Chain.h"
 #include "session/ShowSession.h"
 #include "ui/kit/GearPlaceholder.h"
+#include "ui/kit/PedalEqFace.h"
 #include "ui/kit/UtilityTile.h"
 #include "ui/kit/Pane.h"
 
@@ -82,6 +83,7 @@ private:
     {
         std::unique_ptr<kit::GearPlaceholder> gear;
         std::unique_ptr<kit::UtilityTile> utility;
+        std::unique_ptr<kit::PedalEqFace> g7;   // the G7: its still face at 0.4 over the (hidden) placeholder
 
         juce::Component& component() const { return gear != nullptr ? static_cast<juce::Component&> (*gear) : *utility; }
     };

@@ -5,6 +5,7 @@
 
 #include "engine/blocks/PedalEqBlock.h"
 #include "ui/kit/PedalEqCurve.h"
+#include "ui/kit/PedalEqFace.h"
 
 #include <functional>
 
@@ -25,6 +26,13 @@ namespace pedalEqCurve
         (gain + Level + Input), and the pedal that moves it (0 = none). */
     std::array<kit::PedalEqCurve::Point, kit::PedalEqCurve::numPoints>
         points (const PedalEqBlock&, const std::function<int (const juce::String& paramId)>& pedalFor);
+
+    /** The face as the block stands: the faders' values and pedals, Q,
+        Input, on, HOT (the block stage, the chain tile). */
+    kit::PedalEqFace::State faceState (const PedalEqBlock&, const std::function<int (const juce::String& paramId)>& pedalFor);
+
+    /** The parameter a fader moves: the seven bands, then Level. */
+    juce::String faderParamId (int fader);
 
     /** Input's offset in dB (Pad -6, Normal 0, Boost +6). */
     float inputDb (const PedalEqBlock&);
