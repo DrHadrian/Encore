@@ -368,8 +368,11 @@ public:
         auto y = 0;
 
         // BLOCK
-        blockHeader = { 0, y, w, size::paneHeader };
-        y += size::paneHeader + size::inspectorPadTop;
+        // The boards' section heads are 25 px (BLOCK), and 1 px line + 25 below
+        // it (PARAMETERS, ASSIGNMENTS): Type at 110 and PARAMETERS' first row at
+        // 415 in 1440 x 900 (v32-edit, fx-g7-on).
+        blockHeader = { 0, y, w, sectionHeadH };
+        y += sectionHeadH + size::inspectorPadTop;
 
         const auto valueX = size::inspectorPadX + keyWidth() + size::inspectorColGap;
         const auto valueW = juce::jmax (0, w - valueX - size::inspectorPadX);
@@ -422,8 +425,8 @@ public:
         y += size::inspectorPadBottom - gap;
 
         // PARAMETERS
-        paramsHeader = { 0, y, w, size::paneHeader + 1 };
-        y += size::paneHeader + 1 + size::listPad;
+        paramsHeader = { 0, y, w, 1 + sectionHeadH };
+        y += 1 + sectionHeadH + size::listPad;
         rowBounds.clear();
 
         for (size_t i = 0; i < params.size(); ++i)
@@ -444,8 +447,8 @@ public:
         y += size::inspectorPadBottom - size::listPad;
 
         // ASSIGNMENTS
-        assignHeader = { 0, y, w, size::paneHeader + 1 };
-        y += size::paneHeader + 1 + size::listPad;
+        assignHeader = { 0, y, w, 1 + sectionHeadH };
+        y += 1 + sectionHeadH + size::listPad;
         assignBounds.clear();
 
         for (auto& a : assignments)
@@ -580,6 +583,7 @@ private:
     bool pluginProblem = false;
     juce::String pluginNameOnly;
     static constexpr float fitSqueeze = 1.04f;
+    static constexpr int sectionHeadH = size::paneHeader + 1;   // BLOCK, PARAMETERS, ASSIGNMENTS (under their line)
 
     /** Plugin blocks: a wider key column ("Stomp switch" on one line), as on the board. */
     int keyWidth() const noexcept { return plugin != nullptr ? size::inspectorPluginKeyW : size::inspectorKeyW; }
