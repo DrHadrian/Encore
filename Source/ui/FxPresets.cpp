@@ -5,6 +5,7 @@
 
 #include "engine/core/Block.h"
 #include "engine/core/FactoryPresets.h"
+#include "session/PatchBuilder.h"
 #include "session/ShowSession.h"
 #include "ui/theme/EncoreFonts.h"
 #include "ui/theme/EncoreLookAndFeel.h"
@@ -124,27 +125,172 @@ juce::PopupMenu buildMenu (const ShowSession& session, int blockIndex, const Blo
     const auto onComputer = isUser && libraryHas (library, type, name);
 
     if (onComputer && edited)
-        highlightId = add ("Save changes to " + quoted (name), { Action::saveChanges });
+        highlightId = add ("Save changes to " + quoted (name), { Action::saveChanges, {} });
 
-    const auto saveNew = add (ellipsis ("Save as new preset"), { Action::saveNew });
+    const auto saveNew = add (ellipsis ("Save as new preset"), { Action::saveNew, {} });
 
     if (edited && ! onComputer)
         highlightId = saveNew;
 
     if (edited && picked.isNotEmpty())
-        add ("Back to " + quoted (name), { Action::back });
+        add ("Back to " + quoted (name), { Action::back, {} });
 
     if (isUser && ! onComputer)
-        add ("Keep " + quoted (name) + " on this computer", { Action::keep });
+        add ("Keep " + quoted (name) + " on this computer", { Action::keep, name });
 
     if (onComputer)
     {
         menu.addSeparator();
-        add (ellipsis ("Rename " + quoted (name)), { Action::rename });
-        add (ellipsis ("Delete " + quoted (name)), { Action::remove });
+        add (ellipsis ("Rename " + quoted (name)), { Action::rename, name });
+        add (ellipsis ("Delete " + quoted (name)), { Action::remove, name });
     }
 
     return menu;
+}
+
+namespace
+{
+    constexpr int menuWidth = 250;   // the preset menu (fx-g7-preset-menu)
+
+    /** The unit's plain name for the dialogs' texts ("Pedal EQ"). */
+    juce::String unitName (const Block& block)
+    {
+        for (const auto& t : getBlockTypes())
+            if (t.id == block.getTypeId())
+                return t.displayName;
+
+        return block.getName();
+    }
+}
+
+void showMenu (juce::Component& button, Target target)
+{
+    auto* block = target.block != nullptr ? target.block() : nullptr;
+
+    if (block == nullptr)
+        return;
+
+    int highlight = 0;
+    juce::Component::SafePointer<juce::Component> from (&button);
+    auto shared = std::make_shared<Target> (std::move (target));
+
+    auto menu = buildMenu (shared->session, shared->blockIndex, *block, shared->library,
+                           [from, shared] (Item item)
+                           {
+                               if (from != nullptr)
+                                   run (*from, *shared, item);
+                           },
+                           highlight);
+
+    // The button looks pressed while its menu is open (fx-g7-README §1).
+    if (auto* b = dynamic_cast<juce::Button*> (&button))
+        b->setToggleState (true, juce::dontSendNotification);
+
+    auto options = juce::PopupMenu::Options().withTargetComponent (&button)
+                                             .withMinimumWidth (menuWidth)
+                                             .withMaximumNumColumns (1);
+
+    if (highlight != 0)
+        options = options.withInitiallySelectedItem (highlight);
+
+    menu.showMenuAsync (options, [from] (int)
+    {
+        if (auto* b = dynamic_cast<juce::Button*> (from.getComponent()))
+            b->setToggleState (false, juce::dontSendNotification);
+
+        // A field (the inspector's Preset) opens again only once it knows its menu went.
+        if (auto* box = dynamic_cast<juce::ComboBox*> (from.getComponent()))
+            box->hidePopup();
+    });
+}
+
+void run (juce::Component& from, const Target& target, Item item)
+{
+    auto* block = target.block != nullptr ? target.block() : nullptr;
+
+    if (block == nullptr)
+        return;
+
+    using Kind = Dialog::Kind;
+    auto& session = target.session;
+    auto& library = target.library;
+    const auto index = target.blockIndex;
+    const auto type = block->getTypeId();
+    const auto unit = unitName (*block);
+    const auto picked = pickedName (session, index, *block);
+    const auto afterEdit = target.afterEdit != nullptr ? target.afterEdit : [] {};
+    auto* sessionPtr = &session;
+    auto* libraryPtr = &library;
+    const auto ref = item.presetRef;
+
+    switch (item.action)
+    {
+        case Action::pick:        session.pickPreset (index, ref, library);         afterEdit(); break;
+        case Action::back:        session.backToPreset (index);                     afterEdit(); break;
+        case Action::saveChanges: session.savePreset (index, picked, library);      afterEdit(); break;
+        case Action::keep:        session.keepPresetOnComputer (type, ref, library); afterEdit(); break;
+
+        case Action::saveNew:
+        {
+            juce::Component::SafePointer<juce::Component> safeFrom (&from);
+
+            show (from, std::make_unique<Dialog> (
+                Kind::save, unit, proposedName (session, index, *block, library), nullptr,
+                [safeFrom, sessionPtr, libraryPtr, index, unit, type, afterEdit] (juce::String name)
+                {
+                    if (name.isEmpty())
+                        return;
+
+                    // A name that exists asks first: Replace "My lead"?
+                    if (libraryPtr->exists (type, name))
+                    {
+                        if (safeFrom != nullptr)
+                            show (*safeFrom, std::make_unique<Dialog> (
+                                Kind::replace, unit, name, nullptr,
+                                [sessionPtr, libraryPtr, index, name, afterEdit] (juce::String answer)
+                                {
+                                    if (answer.isNotEmpty())
+                                    {
+                                        sessionPtr->savePreset (index, name, *libraryPtr);
+                                        afterEdit();
+                                    }
+                                }));
+                        return;
+                    }
+
+                    sessionPtr->savePreset (index, name, *libraryPtr);
+                    afterEdit();
+                }));
+            break;
+        }
+
+        case Action::rename:
+            show (from, std::make_unique<Dialog> (
+                Kind::rename, unit, ref,
+                [libraryPtr, type, ref] (const juce::String& name) { return ! name.equalsIgnoreCase (ref) && libraryPtr->exists (type, name); },
+                [sessionPtr, libraryPtr, type, ref, afterEdit] (juce::String name)
+                {
+                    if (name.isNotEmpty() && name != ref)
+                    {
+                        sessionPtr->renamePreset (type, ref, name, *libraryPtr);
+                        afterEdit();
+                    }
+                }));
+            break;
+
+        case Action::remove:
+            show (from, std::make_unique<Dialog> (
+                Kind::remove, unit, ref, nullptr,
+                [sessionPtr, libraryPtr, type, ref, afterEdit] (juce::String answer)
+                {
+                    if (answer.isNotEmpty())
+                    {
+                        sessionPtr->deletePreset (type, ref, *libraryPtr);
+                        afterEdit();
+                    }
+                }));
+            break;
+    }
 }
 
 juce::String proposedName (const ShowSession& session, int blockIndex, const Block& block, const PresetLibrary& library)

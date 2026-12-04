@@ -51,7 +51,6 @@ namespace
     constexpr int fxChipGap = 8;                            // label to NOT HERE / OFF (fx-g7-off)
     constexpr int fxChipH = 16;                             // the header chip (fx-g7-off)
     constexpr int fxSegmentW = 23;                          // A and B: 22 inside, sharing a 1 px border (46 the pair)
-    constexpr int fxPresetMenuW = 250;                      // the preset menu (fx-g7-preset-menu)
     constexpr juce::uint32 fxHeaderSeparator = 0xff3A3A3F;  // 1 x 14 before the CPU text
     bool isMerge (const Block& b) { return b.getTypeId() == MergeBlock::typeId; }
 
@@ -1006,7 +1005,8 @@ void BlockPanel::refresh()
             shownInfo = info;
 
             // Until the inspector shows them: the file and its info on the button.
-            loadButton.setTooltip (file == juce::File() ? info : file.getFullPathName() + (info.isNotEmpty() ? "\n" + info : juce::String()));
+            if (! isFxUnit())   // an FX Unit's says what it does; the info is the label's (getTooltip)
+                loadButton.setTooltip (file == juce::File() ? info : file.getFullPathName() + (info.isNotEmpty() ? "\n" + info : juce::String()));
             shownCpu = cpuText;
             updateHeader();
         }
@@ -1254,8 +1254,10 @@ void BlockPanel::setFxUnit (ShowSession& session, int blockIndex, PresetLibrary&
     bButton.setButtonText ("B");
     theme::setSegment (aButton, theme::Segment::first);
     theme::setSegment (bButton, theme::Segment::last);
-    aButton.setTooltip ("Plays set A. Right-click to copy one set onto the other.");
-    bButton.setTooltip ("Plays set B. Right-click to copy one set onto the other.");
+    aButton.setTooltip (juce::String (juce::CharPointer_UTF8 ("Play A \xc2\xb7 right-click to copy A to B or B to A")));
+    bButton.setTooltip (juce::String (juce::CharPointer_UTF8 ("Play B \xc2\xb7 right-click to copy A to B or B to A")));
+    aButton.setTitle ("A");
+    bButton.setTitle ("B");
 
     for (auto* b : { &aButton, &bButton })
     {
@@ -1275,7 +1277,7 @@ void BlockPanel::setFxUnit (ShowSession& session, int blockIndex, PresetLibrary&
 
     curveButton.setButtonText ("Curve");
     curveButton.setClickingTogglesState (true);
-    curveButton.setTooltip ("Shows the response curve above the pedal (remembered on this computer)");
+    curveButton.setTooltip ("Show the response curve");
     curveButton.setVisible (pedalEq != nullptr);
     curveButton.onClick = [this]
     {
@@ -1297,7 +1299,10 @@ void BlockPanel::setFxUnit (ShowSession& session, int blockIndex, PresetLibrary&
 
     // Load capture… stays the panel's file button.
     if (block.getFileSlot() != nullptr)
+    {
         loadButton.setButtonText (juce::String (juce::CharPointer_UTF8 ("Load capture\xe2\x80\xa6")));
+        loadButton.setTooltip ("Put a NAM capture of a real pedal's buffer/op-amp stage in front of the bands");
+    }
 
     updateHeader();
     resized();
@@ -1330,164 +1335,31 @@ void BlockPanel::showABMenu (juce::Component& target)
 
 juce::PopupMenu BlockPanel::buildPresetMenu (int& highlightId)
 {
+    return fxPresets::buildMenu (fx->session, fx->blockIndex, block, fx->library, [] (fxPresets::Item) {}, highlightId);
+}
+
+fxPresets::Target BlockPanel::presetTarget()
+{
     juce::Component::SafePointer<BlockPanel> safe (this);
 
-    return fxPresets::buildMenu (fx->session, fx->blockIndex, block, fx->library,
-                                 [safe] (fxPresets::Item item)
-                                 {
-                                     if (safe != nullptr)
-                                         safe->doPresetAction ((int) item.action, item.presetRef);
-                                 },
-                                 highlightId);
+    return { fx->session, fx->blockIndex, fx->library,
+             [safe]() -> Block* { return safe != nullptr ? &safe->block : nullptr; },
+             [safe]
+             {
+                 if (safe != nullptr)
+                 {
+                     safe->refresh();
+
+                     if (safe->onEdited != nullptr)
+                         safe->onEdited();
+                 }
+             } };
 }
 
 void BlockPanel::showPresetMenu()
 {
-    if (fx == nullptr)
-        return;
-
-    int highlight = 0;
-    auto menu = buildPresetMenu (highlight);
-
-    // The button looks pressed while its menu is open (fx-g7-README §1).
-    presetButton.setToggleState (true, juce::dontSendNotification);
-    juce::Component::SafePointer<BlockPanel> safe (this);
-
-    auto options = juce::PopupMenu::Options().withTargetComponent (&presetButton)
-                                             .withMinimumWidth (fxPresetMenuW)
-                                             .withMaximumNumColumns (1);
-
-    if (highlight != 0)
-        options = options.withInitiallySelectedItem (highlight);
-
-    menu.showMenuAsync (options, [safe] (int)
-    {
-        if (safe != nullptr)
-            safe->presetButton.setToggleState (false, juce::dontSendNotification);
-    });
-}
-
-void BlockPanel::doPresetAction (int actionNumber, const juce::String& presetRef)
-{
-    using fxPresets::Action;
-    using Kind = fxPresets::Dialog::Kind;
-
-    if (fx == nullptr)
-        return;
-
-    auto& session = fx->session;
-    auto& library = fx->library;
-    const auto index = fx->blockIndex;
-    const auto type = block.getTypeId();
-    const auto unit = fxType (block) != nullptr ? fxType (block)->displayName : block.getName();
-    const auto picked = fxPresets::pickedName (session, index, block);
-    juce::Component::SafePointer<BlockPanel> safe (this);
-
-    const auto afterEdit = [safe]
-    {
-        if (safe != nullptr)
-        {
-            safe->refresh();
-
-            if (safe->onEdited != nullptr)
-                safe->onEdited();
-        }
-    };
-
-    const auto taken = [&library, type] (const juce::String& name) { return library.exists (type, name); };
-
-    switch ((Action) actionNumber)
-    {
-        case Action::pick:
-            session.pickPreset (index, presetRef, library);
-            afterEdit();
-            break;
-
-        case Action::back:
-            session.backToPreset (index);
-            afterEdit();
-            break;
-
-        case Action::saveChanges:
-            session.savePreset (index, picked, library);
-            afterEdit();
-            break;
-
-        case Action::keep:
-            session.keepPresetOnComputer (type, presetRef, library);
-            afterEdit();
-            break;
-
-        case Action::saveNew:
-        {
-            auto* sessionPtr = &session;
-            auto* libraryPtr = &library;
-
-            fxPresets::show (*this, std::make_unique<fxPresets::Dialog> (
-                Kind::save, unit, fxPresets::proposedName (session, index, block, library), nullptr,
-                [safe, sessionPtr, libraryPtr, index, unit, type, afterEdit] (juce::String name)
-                {
-                    if (name.isEmpty() || safe == nullptr)
-                        return;
-
-                    // A name that exists asks first: Replace "My lead"?
-                    if (libraryPtr->exists (type, name))
-                    {
-                        fxPresets::show (*safe, std::make_unique<fxPresets::Dialog> (
-                            Kind::replace, unit, name, nullptr,
-                            [sessionPtr, libraryPtr, index, name, afterEdit] (juce::String answer)
-                            {
-                                if (answer.isNotEmpty())
-                                {
-                                    sessionPtr->savePreset (index, name, *libraryPtr);
-                                    afterEdit();
-                                }
-                            }));
-                        return;
-                    }
-
-                    sessionPtr->savePreset (index, name, *libraryPtr);
-                    afterEdit();
-                }));
-            break;
-        }
-
-        case Action::rename:
-        {
-            auto* sessionPtr = &session;
-            auto* libraryPtr = &library;
-
-            fxPresets::show (*this, std::make_unique<fxPresets::Dialog> (
-                Kind::rename, unit, presetRef, [taken, presetRef] (const juce::String& name) { return name != presetRef && taken (name); },
-                [sessionPtr, libraryPtr, type, presetRef, afterEdit] (juce::String name)
-                {
-                    if (name.isNotEmpty() && name != presetRef)
-                    {
-                        sessionPtr->renamePreset (type, presetRef, name, *libraryPtr);
-                        afterEdit();
-                    }
-                }));
-            break;
-        }
-
-        case Action::remove:
-        {
-            auto* sessionPtr = &session;
-            auto* libraryPtr = &library;
-
-            fxPresets::show (*this, std::make_unique<fxPresets::Dialog> (
-                Kind::remove, unit, presetRef, nullptr,
-                [sessionPtr, libraryPtr, type, presetRef, afterEdit] (juce::String answer)
-                {
-                    if (answer.isNotEmpty())
-                    {
-                        sessionPtr->deletePreset (type, presetRef, *libraryPtr);
-                        afterEdit();
-                    }
-                }));
-            break;
-        }
-    }
+    if (fx != nullptr)
+        fxPresets::showMenu (presetButton, presetTarget());
 }
 
 juce::String BlockPanel::fxChip() const
@@ -1596,7 +1468,37 @@ void BlockPanel::paintOverChildren (juce::Graphics& g)
         const auto chip = juce::Rectangle<float> (labelLeft + labelW + (float) fxChipGap, (float) header.getCentreY() - (float) fxChipH / 2.0f,
                                                   chipW, (float) fxChipH);
         kit::paintChip (g, chip, shownChip, shownChip == "OFF" ? kit::ChipStyle::off : kit::ChipStyle::amber);
+        chipArea = chip.getSmallestIntegerContainer();
     }
+    else
+    {
+        chipArea = {};
+    }
+}
+
+} // namespace encore
+
+namespace encore
+{
+
+juce::String BlockPanel::getTooltip()
+{
+    if (fx == nullptr)
+        return {};
+
+    const auto mouse = getMouseXYRelative();
+
+    if (chipArea.contains (mouse))
+        return shownChip == "OFF" ? juce::String ("This block is off (asleep): it passes the signal through and uses no CPU")
+                                  : juce::String ("Capture not on this computer: DSP only");
+
+    // The label: from the dot to the Preset button.
+    const auto header = getHeaderBounds();
+
+    if (block.getFileSlot() != nullptr && header.withRight (presetButton.getX()).contains (mouse))
+        return block.getLoadedFileInfo();
+
+    return {};
 }
 
 } // namespace encore

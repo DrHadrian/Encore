@@ -22,6 +22,7 @@ namespace encore
 {
 
 class PedalEqStage;
+namespace fxPresets { struct Target; }
 class PresetLibrary;
 class ShowSession;
 
@@ -37,7 +38,8 @@ class ShowSession;
     Message thread only. It reads and writes the block's atomics, so it never
     waits on the audio thread.
 */
-class BlockPanel final : public kit::Pane
+class BlockPanel final : public kit::Pane,
+                         public juce::TooltipClient
 {
 public:
     explicit BlockPanel (Block& blockToEdit);
@@ -100,6 +102,10 @@ public:
         a G7 fader or curve point). */
     void showExpressionMenu (const juce::String& paramId, juce::Component& target);
 
+    /** Opens the chooser for the block's file (the header's file button; the
+        inspector's Load capture…). */
+    void chooseFile();
+
     /** Loads a file into the block as if picked in the chooser. */
     void loadFile (const juce::File& file);
 
@@ -114,6 +120,10 @@ public:
     void paint (juce::Graphics&) override;
     void paintOverChildren (juce::Graphics&) override;
     void mouseDown (const juce::MouseEvent&) override;
+
+    /** An FX Unit's header: the capture's info over the label, the chip's
+        meaning over NOT HERE / OFF (fx-g7-README §7). */
+    juce::String getTooltip() override;
     void resized() override;
 
 private:
@@ -153,14 +163,13 @@ private:
     };
 
     void showPresetMenu();
-    void doPresetAction (int action, const juce::String& presetRef);
+    fxPresets::Target presetTarget();
     void showABMenu (juce::Component& target);
     void updateFxHeader();
     void layOutFxHeader (juce::Rectangle<int> header);
     juce::String fxChip() const;
     bool isFxUnit() const noexcept;
 
-    void chooseFile();
     void setLoading (bool isLoading);
     void updateHeader();
     juce::uint32 headerDot() const;
@@ -179,6 +188,7 @@ private:
     juce::String shownPresetText, shownChip;
     juce::Rectangle<int> cpuArea;            // the FX header's CPU text (drawn here, not by the pane)
     int separatorXPos = 0;
+    juce::Rectangle<int> chipArea;   // the FX header's NOT HERE / OFF chip (its tooltip)
     bool shownB = false;
     std::unique_ptr<CabColumn> cabColumn;
     float gearScale = 1.0f;

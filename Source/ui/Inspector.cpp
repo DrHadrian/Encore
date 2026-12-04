@@ -3,10 +3,13 @@
 
 #include "ui/Inspector.h"
 
+#include "engine/blocks/PedalEqBlock.h"
 #include "engine/blocks/PluginBlock.h"
 #include "model/MidiMapping.h"
 #include "session/PatchBuilder.h"
 #include "ui/ChainStrip.h"
+#include "ui/FxPresets.h"
+#include "ui/theme/EncoreFxTheme.h"
 #include "ui/theme/EncoreFonts.h"
 #include "ui/theme/EncoreLookAndFeel.h"
 #include "ui/theme/Paint.h"
@@ -25,10 +28,72 @@ namespace
             && juce::approximatelyEqual (r.interval, 1.0f);
     }
 
-    /** Values as displays show them: a real minus sign. */
+    /** Values and choice names as displays show them: a real minus sign
+        wherever "-" stands before a digit ("-6.0 dB", "Pad -6 dB"). */
     juce::String display (const juce::String& text)
     {
-        return text.startsWithChar ('-') ? juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x92")) + text.substring (1) : text;
+        static const juce::String minus (juce::CharPointer_UTF8 ("\xe2\x88\x92"));
+        juce::String out;
+
+        for (int i = 0; i < text.length(); ++i)
+        {
+            if (text[i] == '-' && i + 1 < text.length() && (juce::CharacterFunctions::isDigit (text[i + 1]) || text[i + 1] == '.')
+                && (i == 0 || ! juce::CharacterFunctions::isLetterOrDigit (text[i - 1])))
+                out << minus;
+            else
+                out << juce::String::charToString (text[i]);
+        }
+
+        return out;
+    }
+
+    /** An FX Unit's BlockType (plain name and model), or null. */
+    const BlockType* fxTypeOf (const Block& block)
+    {
+        for (const auto& t : getBlockTypes())
+            if (t.id == block.getTypeId() && t.newModule && t.model.isNotEmpty())
+                return &t;
+
+        return nullptr;
+    }
+
+    /** An FX Unit's value: sign and one decimal for a range across zero
+        ("+6.0 dB", "0.0 dB", "−1.0 dB"), else the parameter's own text. */
+    juce::String fxValueText (const Parameter& p, float v)
+    {
+        const auto& spec = p.getSpec();
+
+        if (spec.range.start < 0.0f && spec.range.end > 0.0f)
+        {
+            const auto rounded = std::round (v * 10.0f) / 10.0f;
+            const auto sign = rounded > 0.0f ? juce::String ("+") : rounded < 0.0f ? juce::String ("-") : juce::String();
+            return display (sign + juce::String (std::abs (rounded), 1) + (spec.unit.isNotEmpty() ? " " + spec.unit : juce::String()));
+        }
+
+        return display (p.toText (v));
+    }
+
+    /** FX Unit setup choices shown straight under Character, in this order
+        (fx-g7-README §10.3: Capture level and Real pedal clipping go with the
+        capture); the other setup choices follow (Quality). */
+    const juce::StringArray& captureChoiceIds()
+    {
+        static const juce::StringArray ids { "captureLevel", "realClip" };
+        return ids;
+    }
+
+    /** Tooltips for FX Unit rows (fx-g7-README §7). */
+    juce::String fxTooltip (const juce::String& id)
+    {
+        if (id == "captureLevel")
+            return juce::String (juce::CharPointer_UTF8 ("As captured: the capture's own level. Level-matched: as loud out as in "
+                                                          "(measured with noise at \xe2\x88\x92" "18 dBFS when it loads)"));
+        if (id == "realClip")
+            return "On: the 9 V clip is always in the path, so a hot input clips like a real pedal. "
+                   "Off: only when a slider is above 0 dB or Input is Boost";
+        if (id == "quality")
+            return juce::String (juce::CharPointer_UTF8 ("Oversampling of the 9 V clip: Live 2\xc3\x97, High 4\xc3\x97, Max 8\xc3\x97"));
+        return {};
     }
 
     juce::String signedDisplay (const Parameter& p, float v)
@@ -58,9 +123,27 @@ namespace
 }
 
 //==============================================================================
-class Inspector::Content final : public juce::Component
+class Inspector::Content final : public juce::Component,
+                                 public juce::TooltipClient
 {
 public:
+    /** The chips' tooltips (fx-g7-README §7): "On expression pedal 2", HOT's. */
+    juce::String getTooltip() override
+    {
+        const auto mouse = getMouseXYRelative();
+
+        for (size_t i = 0; i < params.size() && i < rowBounds.size(); ++i)
+        {
+            const auto r = rowBounds[i].reduced (size::listPad, 0);
+
+            if (params[i].chip.isNotEmpty() && r.withTrimmedLeft (r.getWidth() - paramChipW()).contains (mouse))
+                return params[i].hot ? juce::String ("The pedal is clipping: more than 1 dB of gain reduction")
+                                     : "On expression pedal " + juce::String (params[i].pedal);
+        }
+
+        return {};
+    }
+
     explicit Content (Inspector& o) : owner (o)
     {
         setVariant (modelField, Variant::field);
@@ -105,6 +188,59 @@ public:
                 owner.onOpenPluginWindow();
         };
 
+        // FX Units: Preset (the header's menu), Load capture…, Remove. Their
+        // fields are popup buttons (fx-g7-on: raised, radius 5), as Settings'.
+        setVariant (presetBox, Variant::popup);
+        presetBox.setTitle ("Preset");
+        presetBox.onOpen = [this]
+        {
+            if (block != nullptr && owner.presetLibrary != nullptr && owner.blockIndex >= 0)
+            {
+                juce::Component::SafePointer<Content> safe (this);
+                fxPresets::showMenu (presetBox, { owner.session, owner.blockIndex, *owner.presetLibrary,
+                                                  [safe]() -> Block* { return safe != nullptr ? safe->block : nullptr; },
+                                                  [safe]
+                                                  {
+                                                      if (safe != nullptr)
+                                                      {
+                                                          safe->refresh();
+
+                                                          if (safe->owner.onEdited != nullptr)
+                                                              safe->owner.onEdited();
+                                                      }
+                                                  } });
+            }
+            else
+            {
+                presetBox.hidePopup();   // no library (tests): nothing to open
+            }
+        };
+        addChildComponent (presetBox);
+
+        addChildComponent (characterField);
+
+        for (auto* b : { &loadButton, &removeButton })
+        {
+            setVariant (*b, Variant::small);
+            addChildComponent (b);
+        }
+
+        loadButton.setButtonText (juce::String (juce::CharPointer_UTF8 ("Load capture\xe2\x80\xa6")));
+        loadButton.setTooltip ("Put a NAM capture of a real pedal's buffer/op-amp stage in front of the bands");
+        loadButton.onClick = [this] { if (owner.onLoadFile != nullptr) owner.onLoadFile(); };
+        setButtonIcon (removeButton, Icon::close, 8.0f, false);   // the board's 8 px ×
+        removeButton.setTitle ("Remove");
+        removeButton.setTooltip ("Remove: back to DSP only");
+        removeButton.onClick = [this]
+        {
+            // Removing may rebuild the patch (and this inspector): after the click.
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<Content> (this), index = owner.blockIndex]
+            {
+                if (safe != nullptr && safe->owner.session.removeBlockFile (index) && safe->owner.onEdited != nullptr)
+                    safe->owner.onEdited();
+            });
+        };
+
         pluginActionButton.onClick = [this]
         {
             // Turning it back on may rebuild the patch (and this inspector): after the click.
@@ -146,9 +282,57 @@ public:
         hiddenParams = 0;
         pluginStatus.clear();
         pluginAction.clear();
+        fxType = block != nullptr ? fxTypeOf (*block) : nullptr;
+        pedalEq = dynamic_cast<PedalEqBlock*> (block);
+        choiceBoxes.clear();
+        choiceParams.clear();
+        shownPreset = juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x94"));   // not yet shown
+        character.clear();
 
         if (block != nullptr)
         {
+            // An FX Unit's choices are fields (Q, Input; then Capture level,
+            // Real pedal clipping, Quality: §7), never tick boxes.
+            if (fxType != nullptr)
+            {
+                std::vector<Parameter*> face, withCapture, setup;
+
+                for (auto& p : block->getParameters())
+                    if (p->isChoice())
+                        (block->isPresetParameter (*p) ? face
+                            : captureChoiceIds().contains (p->getSpec().id) ? withCapture : setup).push_back (p.get());
+
+                std::sort (withCapture.begin(), withCapture.end(), [] (auto* a, auto* b)
+                           { return captureChoiceIds().indexOf (a->getSpec().id) < captureChoiceIds().indexOf (b->getSpec().id); });
+                faceChoices = (int) face.size();
+                withCaptureChoices = (int) withCapture.size();
+
+                for (auto* list : { &face, &withCapture, &setup })
+                    for (auto* param : *list)
+                    {
+                        choiceParams.push_back (param);
+                        auto* box = choiceBoxes.add (new juce::ComboBox());
+                        setVariant (*box, Variant::popup);
+                        box->setTitle (param->getSpec().name);
+                        box->setTooltip (fxTooltip (param->getSpec().id));
+
+                        for (int i = 0; i < param->getNumChoices(); ++i)
+                            box->addItem (display (param->getSpec().choices[i]), i + 1);
+
+                        box->onChange = [this, box, param]
+                        {
+                            if (updating)
+                                return;
+
+                            param->setValue ((float) (box->getSelectedId() - 1));
+
+                            if (owner.onEdited != nullptr)
+                                owner.onEdited();
+                        };
+                        addAndMakeVisible (box);
+                    }
+            }
+
             for (auto& p : block->getParameters())
             {
                 if (plugin != nullptr && (int) params.size() >= size::inspectorPluginParams)
@@ -157,7 +341,10 @@ public:
                     continue;
                 }
 
-                if (isOnOff (*p))
+                if (fxType != nullptr && p->isChoice())
+                    continue;   // a field above
+
+                if (fxType == nullptr && isOnOff (*p))
                 {
                     onOff.push_back (p.get());
                     auto* b = switches.add (new juce::ToggleButton ("On"));
@@ -176,7 +363,7 @@ public:
                 else
                 {
                     auto* param = p.get();
-                    params.push_back ({ param, {}, -1, -1.0f });
+                    params.push_back ({ param, {}, -1, false, -1.0f });
                     auto* l = values.add (new juce::Label());
                     l->setFont (font (type::body));
                     l->setJustificationType (juce::Justification::centredRight);
@@ -207,7 +394,12 @@ public:
             }
         }
 
-        modelField.setVisible (block != nullptr && block->getFileSlot() != nullptr);
+        setVariant (stompBox, fxType != nullptr ? Variant::popup : Variant::field);
+        modelField.setVisible (fxType == nullptr && block != nullptr && block->getFileSlot() != nullptr);
+        const auto fxCapture = fxType != nullptr && block->getFileSlot() != nullptr;
+        presetBox.setVisible (fxType != nullptr);
+        characterField.setVisible (fxCapture);
+        loadButton.setVisible (fxCapture);
         stompBox.setVisible (block != nullptr);
         openWindowButton.setVisible (plugin != nullptr);
         refresh (true);
@@ -228,6 +420,59 @@ public:
             newModel = file == juce::File() ? juce::String ("(none)") : file.getFileNameWithoutExtension();
             newModelTip = file.getFullPathName();
             newFormat = display (block->getLoadedFileInfo());
+        }
+
+        if (fxType != nullptr)
+        {
+            // Preset: "Mid push", "Mid push (edited)", "—".
+            const auto preset = owner.blockIndex >= 0 ? fxPresets::buttonText (owner.session, owner.blockIndex, *block)
+                                                            .fromFirstOccurrenceOf ("Preset: ", false, false)
+                                                      : juce::String();
+
+            if (preset != shownPreset)
+            {
+                shownPreset = preset;
+                presetBox.setText (preset, juce::dontSendNotification);
+                presetBox.setTooltip (preset);
+            }
+
+            {
+                const juce::ScopedValueSetter<bool> guard (updating, true);
+
+                for (size_t i = 0; i < choiceParams.size() && (int) i < choiceBoxes.size(); ++i)
+                    if (const auto id = choiceParams[i]->getChoiceIndex() + 1; choiceBoxes[(int) i]->getSelectedId() != id)
+                        choiceBoxes[(int) i]->setSelectedId (id, juce::dontSendNotification);
+            }
+
+            if (block->getFileSlot() != nullptr)
+            {
+                // Character: DSP only (muted), the capture (text), or not on this computer (amber).
+                const auto text = display (block->getLoadedFileInfo());
+                const auto requested = block->getRequestedFile().isNotEmpty();
+                const auto loaded = block->getLoadedFile() != juce::File();
+                const auto tone = loaded ? colour::textRow : requested ? colour::chipAmberText : colour::textTertiary;   // #FFD27A, as NOT HERE
+
+                if (text != character || tone != characterTone)
+                {
+                    character = text;
+                    characterTone = tone;
+                    characterField.set (text, tone);
+                }
+
+                // Remove while the show names a capture; Capture level only with one playing.
+                if (removeButton.isVisible() != requested)
+                {
+                    removeButton.setVisible (requested);
+                    relayout = true;
+                }
+
+                for (int i = faceChoices; i < faceChoices + withCaptureChoices && i < choiceBoxes.size(); ++i)
+                    if (choiceParams[(size_t) i]->getSpec().id == "captureLevel" && choiceBoxes[i]->isEnabled() != loaded)
+                    {
+                        choiceBoxes[i]->setEnabled (loaded);
+                        changed = true;
+                    }
+            }
         }
 
         if (plugin != nullptr)
@@ -267,7 +512,7 @@ public:
                 relayout = true;
             }
         }
-        else if (newModel != modelField.getText() || newFormat != format)
+        else if (fxType == nullptr && (newModel != modelField.getText() || newFormat != format))
         {
             modelField.setText (newModel, juce::dontSendNotification);
             modelField.setTooltip (newModelTip);
@@ -309,15 +554,21 @@ public:
             {
                 p.shownValue = v;
 
-                if (const auto text = display (p.parameter->toText (v)); text != label->getText() && ! label->isBeingEdited())
+                const auto text = fxType != nullptr ? fxValueText (*p.parameter, v) : display (p.parameter->toText (v));
+
+                if (text != label->getText() && ! label->isBeingEdited())
                     label->setText (text, juce::dontSendNotification);
             }
 
-            if (pedal != p.pedal || std::abs (proportion - p.proportion) > 0.002f)
+            // HOT next to Level while the pedal clips (it wins over EXP there).
+            const auto hot = pedalEq != nullptr && p.parameter->getSpec().id == "level" && pedalEq->isEnabled() && pedalEq->isHot();
+
+            if (pedal != p.pedal || hot != p.hot || std::abs (proportion - p.proportion) > 0.002f)
             {
                 p.pedal = pedal;
+                p.hot = hot;
                 p.proportion = proportion;
-                p.chip = pedal > 0 ? "EXP " + juce::String (pedal) : juce::String();
+                p.chip = hot ? juce::String ("HOT") : pedal > 0 ? "EXP " + juce::String (pedal) : juce::String();
                 if (i < rowBounds.size())
                     repaint (rowBounds[i]);
             }
@@ -381,7 +632,46 @@ public:
         const auto row = [&] (int h) { const auto r = juce::Rectangle<int> (valueX, y, valueW, h); y += h + gap; return r; };
         keys.clear();
 
-        if (block != nullptr)
+        if (block != nullptr && fxType != nullptr)
+        {
+            // FX Unit (fx-g7-on): the type line, Preset, the face's choices,
+            // Character with its buttons, the capture's and setup choices.
+            typeText = "FX Unit" + middot() + fxType->displayName + middot() + fxType->model;
+            typeBounds = { size::inspectorPadX, y, w - 2 * size::inspectorPadX, fxTypeRowH };
+            y += fxTypeRowH + gap;
+
+            keys.push_back ({ "Preset", row (size::fieldHeight) });
+            presetBox.setBounds (keys.back().second);
+
+            const auto choiceRow = [&] (int i)
+            {
+                keys.push_back ({ choiceParams[(size_t) i]->getSpec().name, row (size::fieldHeight) });
+                choiceBoxes[i]->setBounds (keys.back().second);
+            };
+
+            for (int i = 0; i < faceChoices && i < choiceBoxes.size(); ++i)
+                choiceRow (i);
+
+            if (block->getFileSlot() != nullptr)
+            {
+                keys.push_back ({ "Character", row (size::fieldHeight) });
+                characterField.setBounds (keys.back().second);
+                y += fxButtonGap - gap;   // Load capture… sits 4 px under the field
+
+                const auto buttons = row (size::buttonSmallHeight);
+                const auto loadW = loadButton.getBestWidthForHeight (size::buttonSmallHeight);
+                loadButton.setBounds (buttons.withWidth (loadW).withHeight (size::buttonSmallHeight + size::buttonDrop));
+                removeButton.setBounds (buttons.getX() + loadW + fxButtonGapX, buttons.getY(),
+                                        size::buttonSmallHeight, size::buttonSmallHeight + size::buttonDrop);
+            }
+
+            for (int i = faceChoices; i < choiceBoxes.size(); ++i)
+                choiceRow (i);
+
+            keys.push_back ({ "Stomp switch", row (size::fieldHeight) });
+            stompBox.setBounds (keys.back().second);
+        }
+        else if (block != nullptr)
         {
             typeText = typeName (*block);
             keys.push_back ({ "Type", row (size::inspectorTextH) });
@@ -433,8 +723,7 @@ public:
         {
             rowBounds.push_back ({ size::inspectorListPadX, y, w - 2 * size::inspectorListPadX, size::rowHeight });
             const auto r = rowBounds.back().reduced (size::listPad, 0);
-            values[(int) i]->setBounds (r.withX (r.getRight() - size::inspectorChipW - size::inspectorRowGap - size::meterValueW)
-                                         .withWidth (size::meterValueW));
+            values[(int) i]->setBounds (r.withX (r.getRight() - paramChipW() - size::inspectorRowGap - paramValueW()).withWidth (paramValueW()));
             y += size::rowHeight;
         }
 
@@ -469,10 +758,23 @@ public:
     {
         kit::paintSubheader (g, blockHeader, "BLOCK", {}, false);   // the first: no line above
 
+        if (fxType != nullptr)
+            paint::text (g, typeText, typeBounds.toFloat(), type::label, colour::textTertiary);
+
+        // Capture level's label greys with its field (DSP only).
+        const auto greyed = [this] (const juce::String& key)
+        {
+            for (int i = 0; i < choiceBoxes.size(); ++i)
+                if (choiceParams[(size_t) i]->getSpec().name == key)
+                    return ! choiceBoxes[i]->isEnabled();
+
+            return false;
+        };
+
         for (auto& [key, r] : keys)
         {
             const auto keyArea = juce::Rectangle<int> (size::inspectorPadX, r.getY(), keyWidth(), juce::jmin (r.getHeight(), size::fieldHeight));
-            paint::text (g, key, keyArea.toFloat(), type::label, colour::textTertiary);
+            paint::text (g, key, keyArea.toFloat(), type::label, fxType != nullptr && greyed (key) ? colour::textDisabled : colour::textTertiary);
 
             if (key == "Type")
                 paint::text (g, typeText, r.toFloat(), type::bodySmall, colour::text);
@@ -515,25 +817,46 @@ public:
         {
             auto r = rowBounds[i].reduced (size::listPad, 0).toFloat();
             const auto& p = params[i];
-            paint::text (g, p.parameter->getSpec().name, r.removeFromLeft ((float) size::inspectorNameW), type::body, colour::textSoft);
+            paint::text (g, p.parameter->getSpec().name, r.removeFromLeft ((float) paramNameW()), type::body, colour::textSoft);
             r.removeFromLeft ((float) size::inspectorRowGap);
 
-            const auto chip = r.removeFromRight ((float) size::inspectorChipW);
-            r.removeFromRight ((float) size::inspectorRowGap + (float) size::meterValueW + (float) size::inspectorRowGap);
-
-            // The bar: #8E8E95, or blue when a pedal moves it.
+            const auto chip = r.removeFromRight ((float) paramChipW());
+            r.removeFromRight ((float) size::inspectorRowGap + (float) paramValueW() + (float) size::inspectorRowGap);
             const auto bar = r.withSizeKeepingCentre (r.getWidth(), (float) size::inspectorBarH);
-            g.setColour (paint::c (colour::meterTrack));
-            g.fillRoundedRectangle (bar, (float) size::inspectorBarH * 0.5f);
-            g.setColour (paint::c (p.pedal > 0 ? colour::pedalBar : colour::textTertiary));
-            g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * juce::jlimit (0.0f, 1.0f, p.proportion)), (float) size::inspectorBarH * 0.5f);
+            const auto& range = p.parameter->getSpec().range;
+
+            if (fxType != nullptr && range.start < 0.0f && range.end > 0.0f)
+            {
+                // From zero (fx-g7-on): the track, a 1 x 8 zero mark, the bar to the value.
+                const auto zeroX = bar.getX() + bar.getWidth() * range.convertTo0to1 (0.0f);
+                const auto valueX = bar.getX() + bar.getWidth() * juce::jlimit (0.0f, 1.0f, p.proportion);
+                g.setColour (paint::c (fx::colour::paramBarTrack));
+                g.fillRoundedRectangle (bar, (float) size::inspectorBarH * 0.5f);
+                g.setColour (paint::c (fx::colour::paramBarZero));
+                g.fillRect (juce::Rectangle<float> (std::floor (zeroX), bar.getCentreY() - 4.0f, 1.0f, 8.0f));
+
+                if (std::abs (valueX - zeroX) > 0.01f)
+                {
+                    g.setColour (paint::c (p.pedal > 0 ? fx::colour::expBlue : fx::colour::paramBar));
+                    g.fillRoundedRectangle (juce::Rectangle<float> (juce::jmin (zeroX, valueX), bar.getY(), std::abs (valueX - zeroX), bar.getHeight()),
+                                            (float) size::inspectorBarH * 0.5f);
+                }
+            }
+            else
+            {
+                // The bar: #8E8E95, or blue when a pedal moves it.
+                g.setColour (paint::c (colour::meterTrack));
+                g.fillRoundedRectangle (bar, (float) size::inspectorBarH * 0.5f);
+                g.setColour (paint::c (p.pedal > 0 ? colour::pedalBar : colour::textTertiary));
+                g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * juce::jlimit (0.0f, 1.0f, p.proportion)), (float) size::inspectorBarH * 0.5f);
+            }
 
             if (p.chip.isNotEmpty())
             {
                 const auto c = chip.withSizeKeepingCentre (chip.getWidth(), (float) size::chipH);
-                g.setColour (paint::c (colour::expChipFill));
+                g.setColour (paint::c (p.hot ? colour::chipAmberBg : colour::expChipFill));
                 g.fillRoundedRectangle (c, (float) size::chipRadius);
-                paint::text (g, p.chip, c, type::chip, colour::expChipText, juce::Justification::centred);
+                paint::text (g, p.chip, c, type::chip, p.hot ? colour::chipAmberText : colour::expChipText, juce::Justification::centred);
             }
         }
 
@@ -571,6 +894,7 @@ private:
         Parameter* parameter = nullptr;
         juce::String chip;
         int pedal = -1;
+        bool hot = false;
         float proportion = -1.0f;
         float shownValue = -1.0f;
     };
@@ -586,7 +910,20 @@ private:
     static constexpr int sectionHeadH = size::paneHeader + 1;   // BLOCK, PARAMETERS, ASSIGNMENTS (under their line)
 
     /** Plugin blocks: a wider key column ("Stomp switch" on one line), as on the board. */
-    int keyWidth() const noexcept { return plugin != nullptr ? size::inspectorPluginKeyW : size::inspectorKeyW; }
+    int keyWidth() const noexcept
+    {
+        return fxType != nullptr ? fx::size::inspectorLabelW : plugin != nullptr ? size::inspectorPluginKeyW : size::inspectorKeyW;
+    }
+
+    // FX Units' PARAMETERS columns (fx-g7-on: name 50, bar 82, value 60, chip 40 in 250).
+    int paramNameW() const noexcept  { return fxType != nullptr ? 50 : size::inspectorNameW; }
+    int paramValueW() const noexcept { return fxType != nullptr ? 60 : size::meterValueW; }
+    int paramChipW() const noexcept  { return fxType != nullptr ? 40 : size::inspectorChipW; }
+
+    static constexpr int fxTypeRowH = 18;     // "FX Unit · Pedal EQ · G7" (11.5 px on an 18 px line)
+    static constexpr int fxButtonGap = 4;     // Character's field to Load capture…
+    static constexpr int fxButtonGapX = 6;    // Load capture… to Remove
+    static constexpr int characterInset = 9;  // the text inside the Character field
 
     const TextRow* findTextRow (const juce::String& key) const noexcept
     {
@@ -605,6 +942,53 @@ private:
 
     juce::Label modelField;
     juce::ComboBox stompBox;
+
+    /** The Preset field: a field like the others whose popup is the preset menu. */
+    struct PresetBox final : public juce::ComboBox
+    {
+        std::function<void()> onOpen;
+        void showPopup() override { if (onOpen != nullptr) onOpen(); }
+    };
+
+    // FX Units
+    const BlockType* fxType = nullptr;
+    PedalEqBlock* pedalEq = nullptr;
+    PresetBox presetBox;
+    /** Character: a read-only field, its text on one line at full size with
+        "…" (fx-g7-long-names), all of it in the tooltip. */
+    struct CharacterField final : public juce::Component,
+                                  public juce::SettableTooltipClient
+    {
+        juce::String text;
+        juce::uint32 tone = 0;
+
+        void set (const juce::String& t, juce::uint32 c)
+        {
+            text = t;
+            tone = c;
+            setTooltip (t);
+            setTitle ("Character");
+            setDescription (t);
+            repaint();
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            paint::inset (g, getLocalBounds().toFloat(), colour::fieldFill, colour::fieldBorder, (float) size::fieldRadius, colour::fieldShadow);
+            g.setFont (font (type::bodySmall));
+            g.setColour (paint::c (tone));
+            g.drawText (text, getLocalBounds().reduced (characterInset, 0), juce::Justification::centredLeft, true);
+        }
+    };
+
+    CharacterField characterField;
+    juce::TextButton loadButton, removeButton;
+    juce::OwnedArray<juce::ComboBox> choiceBoxes;
+    std::vector<Parameter*> choiceParams;
+    int faceChoices = 0, withCaptureChoices = 0;
+    juce::String shownPreset, character;
+    juce::uint32 characterTone = 0;
+    juce::Rectangle<int> typeBounds;
     juce::OwnedArray<juce::ToggleButton> switches;
     std::vector<Parameter*> onOff;
     juce::OwnedArray<juce::Label> values;
@@ -646,6 +1030,11 @@ void Inspector::setInfo (const juce::String& kind, const juce::String& right, co
 }
 
 Inspector::~Inspector() = default;
+
+void Inspector::setPresetLibrary (PresetLibrary* library)
+{
+    presetLibrary = library;
+}
 
 void Inspector::setBlock (Chain* newChain, int index)
 {

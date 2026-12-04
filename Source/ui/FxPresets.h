@@ -34,7 +34,7 @@ namespace fxPresets
     struct Item
     {
         Action action = Action::pick;
-        juce::String presetRef;   // pick: "factory:<id>" / "user:<name>"
+        juce::String presetRef;   // pick: "factory:<id>" / "user:<name>"; keep, rename, remove: the preset's name
     };
 
     /** The menu for the block's picked preset, and the item to highlight
@@ -43,6 +43,29 @@ namespace fxPresets
         Item through onItem. */
     juce::PopupMenu buildMenu (const ShowSession&, int blockIndex, const Block&, const PresetLibrary&,
                                std::function<void (Item)> onItem, int& highlightId);
+
+    /** Where the preset menu and its dialogs act: the session, the block's
+        index, this computer's library, and the block itself, looked up when
+        an item runs (null: it went, e.g. with a patch rebuild, and nothing
+        happens). afterEdit runs after each change. */
+    struct Target
+    {
+        ShowSession& session;
+        int blockIndex;
+        PresetLibrary& library;
+        std::function<Block*()> block;
+        std::function<void()> afterEdit;
+    };
+
+    /** Shows the preset menu under `button` (pressed while it's open), with
+        the item to highlight, and runs what's picked (the header's Preset ▾
+        and the inspector's Preset field). */
+    void showMenu (juce::Component& button, Target target);
+
+    /** Runs one item: picks and saves at once; Save as new, Rename and Delete
+        through their dialogs over `from`'s window (Save under a taken name
+        asks to replace first). */
+    void run (juce::Component& from, const Target& target, Item item);
 
     /** The name Save preset proposes: the picked user preset's own name, a
         factory preset's name plus a number ("Mid push 2"), or "". */

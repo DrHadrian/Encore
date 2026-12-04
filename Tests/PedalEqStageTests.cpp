@@ -13,6 +13,7 @@
 #include "session/PresetLibrary.h"
 #include "session/ShowSession.h"
 #include "ui/BlockPanel.h"
+#include "ui/Inspector.h"
 #include "ui/FxPresets.h"
 #include "ui/PedalEqStage.h"
 #include "ui/theme/EncoreFxTheme.h"
@@ -119,7 +120,8 @@ public:
         // The window the targets show: 1440 x 900, the block stage at (266, 236).
         juce::Component window;
         window.setBounds (0, 0, 1440, 900);
-        BlockPanel panel (*g7);
+        auto panelOwner = std::make_unique<BlockPanel> (*g7);   // goes before the patch is rebuilt (the inspector test)
+        auto& panel = *panelOwner;
         panel.getExpressionPedal = [] (const juce::String& id) { return id == "g800" ? 2 : 0; };
         window.addAndMakeVisible (panel);
         bool curveSetting = true;
@@ -286,6 +288,168 @@ public:
             rename->getNameField()->setText ("Tour clean 2", true);
             juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
             expect (rename->getPrimary().isEnabled());
+        }
+
+        beginTest ("The preset actions run through their dialogs: save as new, a taken name asks to replace, rename, keep, delete");
+        {
+            const fxPresets::Target target { session, 4, library, [&engine]() -> Block* { return engine.getChain()->getBlocks()[4].get(); }, nullptr };
+
+            // The dialog on top of the window: type a name and press Enter, or click a button.
+            const auto answer = [&window] (const juce::String& typed, const juce::String& button)
+            {
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+                auto* overlay = window.getChildComponent (window.getNumChildComponents() - 1);
+
+                if (overlay == nullptr)
+                    return false;
+
+                std::function<juce::Component* (juce::Component&, std::function<bool (juce::Component&)>)> find;
+                find = [&find] (juce::Component& c, std::function<bool (juce::Component&)> is) -> juce::Component*
+                {
+                    if (is (c))
+                        return &c;
+
+                    for (auto* child : c.getChildren())
+                        if (auto* found = find (*child, is))
+                            return found;
+
+                    return nullptr;
+                };
+
+                if (typed.isNotEmpty())
+                {
+                    auto* editor = dynamic_cast<juce::TextEditor*> (find (*overlay, [] (juce::Component& c) { return dynamic_cast<juce::TextEditor*> (&c) != nullptr; }));
+
+                    if (editor == nullptr)
+                        return false;
+
+                    editor->setText (typed, true);
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+                }
+
+                auto* b = dynamic_cast<juce::Button*> (find (*overlay, [&button] (juce::Component& c)
+                                                            { auto* tb = dynamic_cast<juce::TextButton*> (&c); return tb != nullptr && tb->getButtonText() == button; }));
+
+                if (b == nullptr)
+                    return false;
+
+                b->triggerClick();
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (60);
+                return true;
+            };
+
+            const auto children = window.getNumChildComponents();
+            fxPresets::run (panel, target, { fxPresets::Action::saveNew, {} });
+            expect (answer ("My lead", "Save"), "the Save dialog");
+            expectEquals (window.getNumChildComponents(), children, "the dialog went");
+            expect (library.exists ("pedalEq", "My lead"));
+            expectEquals (session.getBlockPreset (4), juce::String ("user:My lead"));
+
+            fxPresets::run (panel, target, { fxPresets::Action::saveNew, {} });
+            expect (answer ("my lead", "Save"), "Save under a taken name");
+            expect (answer ({}, "Replace"), "asks to replace first");
+            expect (library.exists ("pedalEq", "my lead") || library.exists ("pedalEq", "My lead"));
+
+            fxPresets::run (panel, target, { fxPresets::Action::rename, fxPresets::pickedName (session, 4, *engine.getChain()->getBlocks()[4]) });
+            expect (answer ("Lead 2", "Rename"), "the Rename dialog");
+            expect (library.exists ("pedalEq", "Lead 2") && ! library.exists ("pedalEq", "My lead"));
+            expectEquals (session.getBlockPreset (4), juce::String ("user:Lead 2"));
+
+            fxPresets::run (panel, target, { fxPresets::Action::remove, "Lead 2" });
+            expect (answer ({}, "Cancel"), "Cancel deletes nothing");
+            expect (library.exists ("pedalEq", "Lead 2"));
+            fxPresets::run (panel, target, { fxPresets::Action::remove, "Lead 2" });
+            expect (answer ({}, "Delete"), "the Delete dialog");
+            expect (! library.exists ("pedalEq", "Lead 2"), "gone from this computer");
+
+            // The show keeps its copy: it's now "in this show", and Keep puts it back.
+            int highlight = 0;
+            const auto texts = menuTexts (panel.buildPresetMenu (highlight));
+            logMessage (texts.joinIntoString (" / "));
+            fxPresets::run (panel, target, { fxPresets::Action::keep, "Lead 2" });
+            expect (library.exists ("pedalEq", "Lead 2"), "kept on this computer again");
+            expectEquals (window.getNumChildComponents(), children);
+            session.pickPreset (4, "factory:midPush", library);
+        }
+
+        beginTest ("The inspector: FX Unit · Pedal EQ · G7, Preset, Q, Input, Character, Load capture…, the setup choices, parameters from zero");
+        {
+            window.removeChildComponent (&panel);
+            panelOwner.reset();   // its block goes with the rebuild
+            session.setBlockStomp (4, 2);
+            session.setExpression (4, "g800", 2);
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (50);
+            auto* eq = dynamic_cast<PedalEqBlock*> (engine.getChain()->getBlocks()[4].get());
+            expect (eq != nullptr);
+
+            if (eq == nullptr)
+                return;
+
+            const std::pair<const char*, float> board[] { { "g100", 0.0f }, { "g200", 1.0f }, { "g400", 3.0f }, { "g800", 6.0f },
+                                                          { "g1k6", 4.0f }, { "g3k2", 1.0f }, { "g6k4", -1.0f }, { "level", 2.0f } };
+            for (const auto& [id, db] : board)
+                eq->findParameter (id)->setValue (db);
+
+            Inspector inspector (session);
+            inspector.setPresetLibrary (&library);
+            window.addAndMakeVisible (inspector);
+            inspector.setBounds (1160, 53, 272, 727);
+            inspector.setBlock (engine.getChain(), 4);
+            inspector.refresh();
+
+            const auto shot = [&] (const juce::String& target, juce::Rectangle<int> area, double limit)
+            {
+                inspector.refresh();
+                const auto drawn = inspector.createComponentSnapshot (area - inspector.getPosition(), false, 1.0f);
+                writeSnapshot (drawn, target + "-inspector");
+                const auto image = stageTarget (target);
+
+                if (image.isValid())
+                {
+                    const auto mean = meanDiff (image, area, drawn);
+                    logMessage (target + " inspector: mean difference " + juce::String (mean, 2));
+                    expectLessThan (mean, limit, target + " inspector");
+                }
+            };
+
+            // The block and parameters (the assignments' heel and toe are the board's own).
+            shot ("fx-g7-on", { 1160, 53, 272, 575 }, 6.0);
+
+            // Choices as fields, with real minus signs; Capture level greyed with DSP only.
+            auto* inputBox = dynamic_cast<juce::ComboBox*> ([&inspector]() -> juce::Component*
+            {
+                std::function<juce::Component* (juce::Component&)> find = [&find] (juce::Component& c) -> juce::Component*
+                {
+                    if (c.getTitle() == "Input" && dynamic_cast<juce::ComboBox*> (&c) != nullptr)
+                        return &c;
+
+                    for (auto* child : c.getChildren())
+                        if (auto* f = find (*child))
+                            return f;
+
+                    return nullptr;
+                };
+                return find (inspector);
+            }());
+            expect (inputBox != nullptr);
+
+            if (inputBox != nullptr)
+            {
+                expectEquals (inputBox->getItemText (0), juce::String (juce::CharPointer_UTF8 ("Pad \xe2\x88\x92" "6 dB")));
+                inputBox->setSelectedId (3, juce::sendNotificationSync);
+                expectEquals (eq->findParameter ("input")->getChoiceIndex(), 2, "Boost +6 dB from the inspector");
+                inputBox->setSelectedId (2, juce::sendNotificationSync);
+            }
+
+            // The show's capture isn't on this computer: amber Character, Remove, Capture level greyed.
+            eq->setRequestedFile (temp.getChildFile ("Buffer 9V.nam").getFullPathName());
+            inspector.refresh();
+            shot ("fx-g7-capture-missing", { 1160, 53, 272, 575 }, 6.0);
+            eq->setRequestedFile ({});
+            inspector.refresh();
+
+            window.removeChildComponent (&inspector);
         }
 
         engine.audioDeviceStopped();

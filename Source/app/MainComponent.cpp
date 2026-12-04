@@ -412,6 +412,12 @@ MainComponent::MainComponent (AppSettings& s, std::unique_ptr<juce::AudioIODevic
     // The amp builder (F8): this computer's amp library beside the settings.
     ampLibrary = std::make_unique<AmpLibrary> (settings.getFolder().getChildFile ("Amps"));
     presetLibrary = std::make_unique<PresetLibrary> (settings.getFolder().getChildFile ("presets"));   // fx-g7-README §5
+    inspector->setPresetLibrary (presetLibrary.get());
+    inspector->onLoadFile = [this]
+    {
+        if (blockPanel != nullptr)
+            blockPanel->chooseFile();
+    };
     ampBuilder = std::make_unique<AmpBuilderView> (*session, *ampLibrary);
     ampBuilder->onClose = [this] { setAmpBuilderVisible (false); };
     ampBuilder->onSaved = [this] (const AmpPreset& saved)
