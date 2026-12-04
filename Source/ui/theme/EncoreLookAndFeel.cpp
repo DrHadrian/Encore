@@ -114,6 +114,12 @@ namespace
     }
 }
 
+void setLetterButton (juce::Button& b, bool isLetter)
+{
+    b.getProperties().set ("encoreLetter", isLetter);
+    b.repaint();
+}
+
 void setAmber (juce::Component& c, bool amber)
 {
     if (amber != isAmber (c))
@@ -279,6 +285,9 @@ juce::Font EncoreLookAndFeel::getLabelFont (juce::Label& label)
 juce::Font EncoreLookAndFeel::getTextButtonFont (juce::TextButton& button, int buttonHeight)
 {
     const auto v = effectiveVariant (button);
+
+    if ((bool) button.getProperties()["encoreLetter"])
+        return font (type::buttonSmallKey);
 
     if (v == Variant::small || buttonHeight <= size::buttonSmallHeight)
         return font (type::buttonSmall);

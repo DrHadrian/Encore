@@ -740,6 +740,7 @@ namespace type
     // Added while building the design in JUCE (values read from the boards)
     constexpr Style paneHeaderNote  { 10.0f, Weight::medium };              // "6.9% CPU", "value · pedal"
     constexpr Style buttonSmall     { 10.5f, Weight::medium };              // 18 px pane buttons
+    constexpr Style buttonSmallKey  { 10.5f, Weight::semibold };            // a one-letter small button: A | B (fx-ab)
     constexpr Style buttonBold      { 12.0f, Weight::bold };                // PANIC, MUTED, Mute
     constexpr Style lcdValueStage   { 16.0f, Weight::semibold, 0.0f, false, true };
     constexpr Style lcdLabelStage   {  9.0f, Weight::semibold };

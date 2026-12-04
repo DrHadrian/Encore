@@ -40,6 +40,10 @@ Segment getSegment (const juce::Component&);
 /** `gap`: space between icon and text; below 0 = the usual 6 px. */
 void setButtonIcon (juce::Button&, Icon, float iconSize, bool afterText, float gap = -1.0f);
 
+/** A small button whose text is a single key-like letter (A | B on an FX
+    Unit): its text semibold (type::buttonSmallKey). */
+void setLetterButton (juce::Button&, bool isLetter);
+
 /** A control showing something missing on this computer (a channel the
     interface hasn't, a name that isn't here): amber border and text. */
 void setAmber (juce::Component&, bool amber);
