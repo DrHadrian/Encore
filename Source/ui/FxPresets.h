@@ -50,11 +50,24 @@ namespace fxPresets
         happens). afterEdit runs after each change. */
     struct Target
     {
+        Target (ShowSession& s, int index, PresetLibrary& lib, std::function<Block*()> blockFn, std::function<void()> after)
+            : session (s), blockIndex (index), library (lib), block (std::move (blockFn)), afterEdit (std::move (after)) {}
+
         ShowSession& session;
         int blockIndex;
         PresetLibrary& library;
         std::function<Block*()> block;
         std::function<void()> afterEdit;
+
+        /** The patch and block the menu opened on (set by showMenu, or by run
+            when empty). Every action, and every dialog's answer, checks they
+            are still the active patch and the block at blockIndex, and does
+            nothing if not (a patch change by MIDI or a footswitch while a
+            dialog is open). */
+        juce::String patchKey, blockId;
+
+        void remember();
+        bool isStillThere() const;
     };
 
     /** Shows the preset menu under `button` (pressed while it's open), with
@@ -108,6 +121,9 @@ namespace fxPresets
 
         static constexpr int width = 440;
 
+        /** How many dialogs exist (tests: one left behind is a leak). */
+        static int countForTests() noexcept;
+
     private:
         class Body;
         friend void show (juce::Component&, std::unique_ptr<Dialog>);
@@ -122,6 +138,11 @@ namespace fxPresets
         std::function<void (juce::String)> onDone;
         bool finished = false;
         bool ownsItself = false;
+
+        // Shown by show(): it goes with the window if the app quits while it's open.
+        struct TopWatch;
+        std::unique_ptr<TopWatch> topWatch;
+        std::shared_ptr<bool> alive = std::make_shared<bool> (true);
     };
 
     /** Shows a dialog over the top-level component of `from`; the overlay

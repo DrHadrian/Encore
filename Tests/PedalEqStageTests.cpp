@@ -825,6 +825,92 @@ public:
             engine.getChain()->getBlocks()[4]->setEnabled (true);
         }
 
+        beginTest ("A preset action on a patch that changed while its menu or dialog was open does nothing (U1 audit item 1)");
+        {
+            juce::Component host;   // its own top level, so the dialog sits on it
+            host.setBounds (0, 0, 1440, 900);
+            const auto block = [&engine]() -> Block* { return engine.getChain()->getBlocks().size() > 4 ? engine.getChain()->getBlocks()[4].get() : nullptr; };
+            const auto first = session.getActivePatchId();
+
+            // The menu opened on this patch; the patch changed before the pick.
+            fxPresets::Target stale { session, 4, library, block, nullptr };
+            stale.remember();
+            expect (stale.isStillThere());
+            const auto other = session.addPatch ("Other");
+            session.selectPatch (other);
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+            expect (session.getActivePatchId() == other && ! stale.isStillThere(), "another patch plays");
+
+            const auto children = host.getNumChildComponents();
+            fxPresets::run (host, stale, { fxPresets::Action::saveNew, {} });
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            expectEquals (host.getNumChildComponents(), children, "no dialog for the other patch");
+
+            // The dialog opened on this patch; the patch changed before Save.
+            session.selectPatch (first);
+            pumpUntil (engine, [&] { return ! session.isBuilding() && engine.getChain()->getBlocks().size() == 5; });
+            const auto presetBefore = session.getBlockPreset (4);
+            fxPresets::run (host, { session, 4, library, block, nullptr }, { fxPresets::Action::saveNew, {} });
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            expectEquals (host.getNumChildComponents(), children + 1, "the Save dialog");
+            session.selectPatch (other);
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+
+            if (auto* overlay = host.getChildComponent (host.getNumChildComponents() - 1))
+            {
+                std::function<void (juce::Component&)> answer = [&] (juce::Component& c)
+                {
+                    if (auto* editor = dynamic_cast<juce::TextEditor*> (&c))
+                        editor->setText ("Wrong patch", true);
+
+                    for (auto* child : c.getChildren())
+                        answer (*child);
+                };
+                answer (*overlay);
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+
+                std::function<juce::Button* (juce::Component&)> findSave = [&] (juce::Component& c) -> juce::Button*
+                {
+                    if (auto* b = dynamic_cast<juce::TextButton*> (&c); b != nullptr && b->getButtonText() == "Save")
+                        return b;
+
+                    for (auto* child : c.getChildren())
+                        if (auto* found = findSave (*child))
+                            return found;
+
+                    return nullptr;
+                };
+
+                if (auto* save = findSave (*overlay))
+                    save->triggerClick();
+                else
+                    expect (false, "the Save button");
+
+                juce::MessageManager::getInstance()->runDispatchLoopUntil (60);
+            }
+
+            expectEquals (host.getNumChildComponents(), children, "the dialog went");
+            expect (! library.exists ("pedalEq", "Wrong patch"), "nothing saved");
+            session.selectPatch (first);
+            pumpUntil (engine, [&] { return ! session.isBuilding() && engine.getChain()->getBlocks().size() == 5; });
+            expectEquals (session.getBlockPreset (4), presetBefore, "the first patch's block untouched");
+        }
+
+        beginTest ("A self-owned dialog goes with its window (U1 audit item 9)");
+        {
+            const auto before = fxPresets::Dialog::countForTests();
+            auto host = std::make_unique<juce::Component>();
+            host->setBounds (0, 0, 1440, 900);
+            fxPresets::run (*host, { session, 4, library, [&engine]() -> Block* { return engine.getChain()->getBlocks()[4].get(); }, nullptr },
+                            { fxPresets::Action::saveNew, {} });
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            expectEquals (host->getNumChildComponents(), 1, "the Save dialog");
+            expectEquals (fxPresets::Dialog::countForTests(), before + 1);
+            host.reset();   // the app quitting with it open
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            expectEquals (fxPresets::Dialog::countForTests(), before, "deleted with its window");
+        }
+
         engine.audioDeviceStopped();
     }
 };

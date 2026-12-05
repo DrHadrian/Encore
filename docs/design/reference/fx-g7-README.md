@@ -155,7 +155,7 @@ The actions depend on what's picked:
 
 **Dialogs** (the kit's DialogFrame, 440 wide, as the Clear undo history dialog):
 - **Save preset:** a Name field, focused and prefilled with the picked name plus a number when it's a factory preset ("Mid push 2"), or the preset's own name. "Saved on this computer for every Pedal EQ, and kept in this show while a patch uses it." Cancel · **Save** (primary). An empty name keeps Save disabled.
-- **Replace preset** (saving under a name that exists): "Replace “My lead”?" "Patches that use it keep their own copy until you pick it again." Cancel · **Replace** (danger).
+- **Replace preset** (saving under a name that exists): "Replace “My lead”?" "This show keeps one copy: its other patches that use it keep their sound and show (edited) until you pick it again." Cancel · **Replace** (danger). (Changed after the U1 audit, Adrian 5 Dec: the show keeps **one copy per preset name**, which follows the latest save. The target `fx-g7-replace-preset` still shows the first wording.)
 - **Rename preset:** the Name field prefilled. "Renames it on this computer and in this show's patches that use it." Cancel · **Rename**. A taken name: "A preset with this name already exists" (amber), Rename disabled.
 - **Delete preset:** "Delete “My lead” from this computer?" "Patches that use it keep their sound and its copy in the show." Cancel · **Delete** (danger).
 
@@ -167,7 +167,7 @@ The actions depend on what's picked:
 **The show must store the picked preset; today it can't.** `BlockModel` holds only `params`, `expression`, `refs` and `compare`, so the build adds:
 - **`BlockModel::preset`:** which preset set A was picked from. The source and id: `factory:midPush` or `user:My lead`; empty = none (shows "Preset: —").
 - **`BlockModel::Compare::otherPreset`:** the same for the set that isn't playing, so A and B each keep their own preset name. When A and B switch, the two swap with the values.
-- **The copies:** a show-level table of the user presets its patches use (`ShowModel::presets[type][name] = values`), like `ShowModel::amps`. A preset leaves the table when no block uses it any more.
+- **The copies:** a show-level table of the user presets its patches use (`ShowModel::presets[type][name] = values`), like `ShowModel::amps`: **one copy per name**, following the latest save (Save changes, Replace, or picking a newer version from this computer). Other patches that use the name keep their values and show "(edited)" until it's picked again. A preset leaves the table when no block uses it any more.
 - **Schema:** the fields come with schema 5, like the rest of the FX Units.
 
 **Undo:**

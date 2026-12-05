@@ -163,12 +163,25 @@ namespace
     }
 }
 
+void Target::remember()
+{
+    patchKey = session.getActivePatchId();
+    blockId = session.getBlockId (blockIndex);
+}
+
+bool Target::isStillThere() const
+{
+    return patchKey.isNotEmpty() && session.getActivePatchId() == patchKey && session.getBlockId (blockIndex) == blockId;
+}
+
 void showMenu (juce::Component& button, Target target)
 {
     auto* block = target.block != nullptr ? target.block() : nullptr;
 
     if (block == nullptr)
         return;
+
+    target.remember();   // the menu acts on this patch's block, or on nothing
 
     int highlight = 0;
     juce::Component::SafePointer<juce::Component> from (&button);
@@ -204,12 +217,17 @@ void showMenu (juce::Component& button, Target target)
     });
 }
 
-void run (juce::Component& from, const Target& target, Item item)
+void run (juce::Component& from, const Target& givenTarget, Item item)
 {
-    auto* block = target.block != nullptr ? target.block() : nullptr;
+    auto target = givenTarget;
+
+    if (target.patchKey.isEmpty())
+        target.remember();   // called straight (not from the menu): this patch, now
+
+    auto* block = target.block != nullptr && target.isStillThere() ? target.block() : nullptr;
 
     if (block == nullptr)
-        return;
+        return;   // the patch changed (or the block went) since the menu opened
 
     using Kind = Dialog::Kind;
     auto& session = target.session;
@@ -259,10 +277,10 @@ void run (juce::Component& from, const Target& target, Item item)
 
             show (from, std::make_unique<Dialog> (
                 Kind::save, unit, proposedName (session, index, *block, library), nameUse,
-                [safeFrom, sessionPtr, libraryPtr, index, unit, nameUse, afterEdit] (juce::String name)
+                [safeFrom, sessionPtr, libraryPtr, index, unit, nameUse, afterEdit, target] (juce::String name)
                 {
-                    if (name.isEmpty())
-                        return;
+                    if (name.isEmpty() || ! target.isStillThere())
+                        return;   // cancelled, or the patch changed while the dialog was open
 
                     // A preset's name asks first: Replace "My lead"? (A factory name can't get here.)
                     if (nameUse (name) == Dialog::NameUse::preset)
@@ -270,9 +288,9 @@ void run (juce::Component& from, const Target& target, Item item)
                         if (safeFrom != nullptr)
                             show (*safeFrom, std::make_unique<Dialog> (
                                 Kind::replace, unit, name, nullptr,
-                                [sessionPtr, libraryPtr, index, name, afterEdit] (juce::String answer)
+                                [sessionPtr, libraryPtr, index, name, afterEdit, target] (juce::String answer)
                                 {
-                                    if (answer.isNotEmpty())
+                                    if (answer.isNotEmpty() && target.isStillThere())
                                     {
                                         sessionPtr->savePreset (index, name, *libraryPtr);
                                         afterEdit();
@@ -372,7 +390,8 @@ public:
         {
             question = kind == Kind::replace ? "Replace " + quoted (presetName) + "?"
                                              : "Delete " + quoted (presetName) + " from this computer?";
-            help = kind == Kind::replace ? juce::String ("Patches that use it keep their own copy until you pick it again.")
+            // One copy per show (Adrian, 5 Dec, after the U1 audit): the show follows the latest save.
+            help = kind == Kind::replace ? juce::String ("This show keeps one copy: its other patches that use it keep their sound and show (edited) until you pick it again.")
                                          : juce::String ("Patches that use it keep their sound and its copy in the show.");
             setWantsKeyboardFocus (true);
         }
@@ -492,6 +511,10 @@ private:
     juce::String help, question, original;
 };
 
+namespace { int liveDialogs = 0; }   // message thread only
+
+int Dialog::countForTests() noexcept { return liveDialogs; }
+
 Dialog::Dialog (Kind k, const juce::String& unitName, const juce::String& presetName,
                 std::function<NameUse (const juce::String&)> nameUse, std::function<void (juce::String)> done)
     : kind (k),
@@ -499,6 +522,7 @@ Dialog::Dialog (Kind k, const juce::String& unitName, const juce::String& preset
              k == Kind::save ? "Close: don't save" : "Close: change nothing"),
       onDone (std::move (done))
 {
+    ++liveDialogs;
     body = std::make_unique<Body> (*this, k, unitName, presetName, std::move (nameUse));
     frame.setContent (body.get());
     frame.addFooterButton ("Cancel").onClick = [this] { cancel(); };
@@ -516,7 +540,37 @@ Dialog::Dialog (Kind k, const juce::String& unitName, const juce::String& preset
     body->update();
 }
 
-Dialog::~Dialog() = default;
+// Deletes a dialog that owns itself when the window it sits on goes (the app
+// quit with it open): no answer, nothing done.
+struct Dialog::TopWatch final : private juce::ComponentListener
+{
+    TopWatch (Dialog& d, juce::Component& t) : dialog (d), top (&t) { t.addComponentListener (this); }
+    ~TopWatch() override
+    {
+        if (top != nullptr)
+            top->removeComponentListener (this);
+    }
+
+    void componentBeingDeleted (juce::Component& c) override
+    {
+        c.removeComponentListener (this);
+        top = nullptr;
+        delete &dialog;   // and this watch with it
+    }
+
+    Dialog& dialog;
+    juce::Component* top;
+};
+
+Dialog::~Dialog()
+{
+    --liveDialogs;
+    *alive = false;   // an answer's pending delete finds it gone
+    topWatch.reset();
+
+    if (overlay != nullptr && overlay->isCurrentlyModal (false))
+        overlay->exitModalState (0);
+}
 
 void Dialog::finish (juce::String answer)
 {
@@ -527,10 +581,10 @@ void Dialog::finish (juce::String answer)
 
     // Shown by show(): it goes, with its overlay, after this click.
     if (ownsItself)
-        juce::MessageManager::callAsync ([this]
+        juce::MessageManager::callAsync ([this, stillHere = std::weak_ptr<bool> (alive)]
         {
-            overlay->exitModalState (0);
-            delete this;
+            if (const auto flag = stillHere.lock(); flag != nullptr && *flag)
+                delete this;   // the destructor ends the overlay's modal state
         });
 }
 
@@ -564,6 +618,7 @@ void show (juce::Component& from, std::unique_ptr<Dialog> dialog)
     // The dialog lives until it has answered; then it deletes itself and its overlay, after the click.
     auto* raw = dialog.release();
     raw->ownsItself = true;
+    raw->topWatch = std::make_unique<Dialog::TopWatch> (*raw, *top);
     auto& overlay = raw->getOverlay();
     top->addAndMakeVisible (overlay);
     overlay.setBounds (top->getLocalBounds());
