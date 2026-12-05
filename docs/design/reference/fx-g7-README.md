@@ -62,8 +62,10 @@ All are 1440 × 900 in the v3.2 Edit frame unless marked. Board G7Edit, with the
 | `fx-g7-delete-preset` | Delete “My lead” from this computer? |
 | `fx-g7-exp-menu-fader`, `fx-g7-exp-menu-point` | Right-click on the 800 Hz fader / curve point: the app's expression menu |
 | `fx-g7-b`, `fx-g7-ab-menu` | B plays; right-click on A or B: Copy A to B / Copy B to A |
-| `fx-g7-focus-fader`, `fx-g7-focus-point`, `fx-g7-focus-treadle` | Keyboard focus: 2 px #4C8DF6 ring (fader column; 3 px outside a curve point; round the treadle plate) |
-| `fx-g7-focus-q`, `fx-g7-focus-input`, `fx-g7-focus-remove` | Keyboard focus on the Q and Input switches (ring round the hit area) and on Remove |
+| `fx-g7-focus-fader`, `fx-g7-focus-point` | A fader or curve point selected by a click: 2 px #4C8DF6 ring (fader column; 3 px outside a curve point) |
+| `fx-g7-focus-remove` | Keyboard focus on Remove |
+
+(`fx-g7-focus-treadle`, `-focus-q` and `-focus-input` were dropped after the U1 audit, Adrian 5 Dec: the treadle and the switches never take the keys.)
 | `fx-g7-hover-fader`, `fx-g7-hover-point` | Mouse over a fader (column 6 % lighter) / a curve point (dot white) |
 | `fx-g7-hover-q`, `fx-g7-hover-input`, `fx-g7-hover-remove` | Mouse over a switch (its hit area 6 % lighter) / Remove (the kit's hover) |
 | `fx-g7-small` | 1180 × 720, the smallest Edit window: the pedal scales to fit (0.96), see §4 |
@@ -124,7 +126,7 @@ How they're made: `render_pedal_geq.py` (body, treadle renders, caps, switches, 
   - The dots sit at each band's gain + Level + Input.
   - They are 11 px, #C7CACD, white under the mouse or while dragged; EXP blue #6EA5FA (#A9CBFF active) on an expression pedal.
   - Grab area: 26 px for the mouse, **44 px for a touch press** (Adrian, 3 Dec).
-  - Keyboard focus: a 2 px accent ring 3 px out.
+  - Selected (a click takes the keys; arrows nudge; Esc or a click elsewhere hands them back to the show; never by Tab): a 2 px accent ring 3 px out, shown while it holds the keys.
 - **Live:** an expression pedal or a scene moves the cap and the point on the 30 Hz timer.
 
 ## 5. Presets (user presets in U1)
@@ -217,11 +219,11 @@ The code's words where the code has them; the others are the board's (approved) 
 | Curve readout | 800 Hz · +7.5 dB · EXP 2 | | |
 | Expression menu | 800 Hz (header) · Expression pedal (heel = min, toe = max) ▸ · None · Expression 1 … 4 (the code's) | | |
 | Face print | CLASSIC · Q · WIDE · BOOST · INPUT · PAD · HOT · 100 · 200 · 400 · 800 · 1.6K · 3.2K · 6.4K · LEVEL · +15 · 0 · −15 · (wordmark) · G7 · GRAPHIC EQUALIZER | | |
-| Fader | (accessible name) 800 Hz slider, on expression pedal 2 | Drag (catches at 0 dB) · double-click for 0 dB · ↑ ↓ 0.5 dB, Shift 0.1 dB, Page up/down 3 dB, Delete 0 dB. Right-click to assign an expression pedal | ↑ ↓, Shift, Page up/down, Delete |
-| Q switch | (print) | **Proposed:** Q: Classic narrows as you boost or cut, like real pedals; Wide stays broad | Space toggles; ↑ Classic, ↓ Wide |
-| Input switch | (print) | **Proposed:** Input: Pad −6 dB for hot pickups, Normal, or Boost +6 dB to push the amp | ↑ ↓ one step |
+| Fader | (accessible name) 800 Hz slider, on expression pedal 2 | Drag (catches at 0 dB) · double-click for 0 dB · ↑ ↓ 0.5 dB, Shift 0.1 dB, Page up/down 3 dB, Delete 0 dB. Right-click to assign an expression pedal | after a click: ↑ ↓, Shift, Page up/down, Delete; ← → the next fader; Esc hands the keys back |
+| Q switch | (print) | **Proposed:** Q: Classic narrows as you boost or cut, like real pedals; Wide stays broad | none (click; a screen reader's press) |
+| Input switch | (print) | **Proposed:** Input: Pad −6 dB for hot pickups, Normal, or Boost +6 dB to push the amp | none (click; a screen reader's press) |
 | HOT LED (block stage only) | | HOT: the pedal is clipping (more than 1 dB) | |
-| Treadle | (accessible name) G7 on/off | G7 on/off | Enter, Space |
+| Treadle | (accessible name) G7 on/off | G7 on/off | none (click or touch; a screen reader's press; the stomp switch) |
 | Inspector header | Inspector · Pedal EQ · 0.6% CPU (nothing when off) | | |
 | Inspector | BLOCK | | |
 | Type line | FX Unit · Pedal EQ · G7 | Encore's own effect, made with the Encore Engine | |
@@ -274,7 +276,7 @@ Without the first, the capture would come back when the show reloads. Undo puts 
 - **The treadle** is the G7's only animation, and it runs only while it moves:
   - press: the pressed strip, angle 0 → −9° in **55 ms**, ease-in (cubic-bezier 0.42, 0, 1, 1);
   - release: the resting strip, −9° → 0 in **160 ms**, cubic-bezier(0.3, 1.6, 0.5, 1). It overshoots to +1.0° at 78 ms and settles at 160 ms;
-  - it toggles on release (pointer up inside), or with Enter or Space (the same animation). Leaving while held plays the release without toggling;
+  - it toggles on release (pointer up inside), or from a screen reader's press (the same animation). It never takes the keys (Space belongs to the show). Leaving while held plays the release without toggling;
   - pick the frame nearest the angle.
   - **For the build:** the 30 Hz UI timer is too coarse for 55 ms (two ticks). Drive it with a `juce::VBlankAttachment` that exists only while the treadle moves (about 215 ms), then is removed. That's this one exception to "no new timers", as the brief allowed. **Proposed** (the modules chat agreed).
 - **Live values** (an expression pedal or a scene moving a fader; HOT on and off; the CPU text): on the existing 30 Hz timer, repainting only what changed.

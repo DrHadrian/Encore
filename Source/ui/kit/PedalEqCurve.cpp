@@ -4,6 +4,7 @@
 #include "ui/kit/PedalEqCurve.h"
 
 #include "ui/kit/ClickFocus.h"
+#include "ui/theme/Paint.h"
 
 #include "ui/kit/PedalEqFace.h"
 #include "ui/theme/EncoreFonts.h"
@@ -69,10 +70,9 @@ public:
 
     ~Handle() override
     {
-        // Going (a patch change rebuilds the panel) with the keys: hand them
-        // back to the show first, or no one would have them.
-        if (hasKeyboardFocus (false) || clickFocus::holder() == this)
-            clickFocus::release (*this);
+        // Going (a patch change rebuilds the panel, or the app quits) with the
+        // keys: let go; the show gets them back later, if it's still there.
+        clickFocus::releaseWhileGoing (*this);
     }
 
     bool isDragging() const noexcept { return dragging; }
@@ -164,7 +164,11 @@ public:
         return true;
     }
 
-    void focusGained (FocusChangeType) override { curve.repaint(); }
+    void focusGained (FocusChangeType) override
+    {
+        clickFocus::arrived (*this);   // only a click gives a point the keys
+        curve.repaint();
+    }
     void focusLost (FocusChangeType) override   { curve.repaint(); }
 
     /** "800 Hz +6.0 dB, on expression pedal 2" (README §7). */
@@ -427,12 +431,12 @@ void PedalEqCurve::paint (juce::Graphics& g)
         g.setColour (juce::Colour (colour).withMultipliedAlpha (alpha));
         g.fillEllipse (dotArea);
 
-        // Clicked or tabbed to: the ring says where the arrows go.
+        // Holding the keys (from a click): the ring says where the arrows go
+        // (decision 0071's exception to 0059).
         if (h.hasKeyboardFocus (false))
         {
             const auto ring = dotArea.expanded ((float) fx::size::focusRingGap + 1.0f);
-            g.setColour (juce::Colour (theme::colour::accent));
-            g.drawEllipse (ring, 2.0f);
+            theme::paint::focusRingAt (g, ring, ring.getWidth() * 0.5f, 2.0f, true);
         }
     }
 

@@ -4,6 +4,7 @@
 #include "ui/kit/PedalEqFace.h"
 
 #include "ui/kit/ClickFocus.h"
+#include "ui/theme/Paint.h"
 
 #include "ui/kit/FxArt.h"
 #include "ui/theme/EncoreFxTheme.h"
@@ -63,10 +64,9 @@ public:
 
     ~Fader() override
     {
-        // Going (a patch change rebuilds the panel) with the keys: hand them
-        // back to the show first, or no one would have them.
-        if (hasKeyboardFocus (false) || clickFocus::holder() == this)
-            clickFocus::release (*this);
+        // Going (a patch change rebuilds the panel, or the app quits) with the
+        // keys: let go; the show gets them back later, if it's still there.
+        clickFocus::releaseWhileGoing (*this);
     }
 
     bool isDragging() const noexcept { return dragging; }
@@ -153,7 +153,11 @@ public:
         return true;
     }
 
-    void focusGained (FocusChangeType) override { face.repaintFace (faderHit (index).expanded (4.0f)); }
+    void focusGained (FocusChangeType) override
+    {
+        clickFocus::arrived (*this);   // only a click gives a fader the keys
+        face.repaintFace (faderHit (index).expanded (4.0f));
+    }
     void focusLost (FocusChangeType) override   { face.repaintFace (faderHit (index).expanded (4.0f)); }
 
     /** "800 Hz slider, on expression pedal 2". */
@@ -209,14 +213,15 @@ private:
 };
 
 //==============================================================================
-/** The Q or Input slide switch: click, keys (fx-g7-face.json "switches"). */
+/** The Q or Input slide switch: a click (fx-g7-face.json "switches"). It never
+    takes the keys (Adrian, 5 Dec: only the faders and points do, from a click). */
 class PedalEqFace::Switch final : public juce::Component,
                                   public juce::SettableTooltipClient
 {
 public:
     Switch (PedalEqFace& f, bool isQ) : face (f), q (isQ)
     {
-        setWantsKeyboardFocus (true);
+        setWantsKeyboardFocus (false);
         setMouseCursor (juce::MouseCursor::PointingHandCursor);
         setTitle (q ? "Q" : "Input");
         setTooltip (q ? "Q: Classic narrows as you boost or cut, like real pedals; Wide stays broad"
@@ -236,26 +241,6 @@ public:
         else
             setInput (face.state.input + (e.position.y < (float) getHeight() * 0.5f ? 1 : -1));   // the half you click
     }
-
-    bool keyPressed (const juce::KeyPress& key) override
-    {
-        if (q)
-        {
-            if (key.isKeyCode (juce::KeyPress::spaceKey)) setWide (! face.state.wide);
-            else if (key.isKeyCode (juce::KeyPress::upKey)) setWide (false);
-            else if (key.isKeyCode (juce::KeyPress::downKey)) setWide (true);
-            else return false;
-            return true;
-        }
-
-        if (key.isKeyCode (juce::KeyPress::upKey)) setInput (face.state.input + 1);
-        else if (key.isKeyCode (juce::KeyPress::downKey)) setInput (face.state.input - 1);
-        else return false;
-        return true;
-    }
-
-    void focusGained (FocusChangeType) override { face.repaintFace (hit().expanded (4.0f)); }
-    void focusLost (FocusChangeType) override   { face.repaintFace (hit().expanded (4.0f)); }
 
     juce::Rectangle<float> hit() const { return q ? qHit : inputHit; }
 
@@ -325,7 +310,7 @@ class PedalEqFace::Treadle final : public juce::Component,
 public:
     explicit Treadle (PedalEqFace& f) : face (f)
     {
-        setWantsKeyboardFocus (true);
+        setWantsKeyboardFocus (false);   // the foot, never the keys (Adrian, 5 Dec)
         setMouseCursor (juce::MouseCursor::PointingHandCursor);
         setTitle ("G7 on/off");
         setTooltip ("G7 on/off");
@@ -358,20 +343,6 @@ public:
         held = false;
         face.releaseTreadle (getLocalBounds().contains (e.getPosition()));
     }
-
-    bool keyPressed (const juce::KeyPress& key) override
-    {
-        if (! key.isKeyCode (juce::KeyPress::returnKey) && ! key.isKeyCode (juce::KeyPress::spaceKey))
-            return false;
-
-        // The same press and release as the foot, then the toggle.
-        face.motion.releaseWhenDown = true;
-        face.pressTreadle();
-        return true;
-    }
-
-    void focusGained (FocusChangeType) override { face.repaintFace (treadlePlate.expanded (4.0f)); }
-    void focusLost (FocusChangeType) override   { face.repaintFace (treadlePlate.expanded (4.0f)); }
 
     std::unique_ptr<juce::AccessibilityHandler> createAccessibilityHandler() override
     {
@@ -625,6 +596,11 @@ void PedalEqFace::holdTreadleForTests()
     pressTreadle();
 }
 
+void PedalEqFace::releaseTreadleForTests (bool toggle)
+{
+    releaseTreadle (toggle);
+}
+
 void PedalEqFace::pressTreadle()
 {
     motion.pressed = true;
@@ -637,7 +613,6 @@ void PedalEqFace::pressTreadle()
 void PedalEqFace::releaseTreadle (bool toggle)
 {
     motion.pressed = false;
-    motion.releaseWhenDown = false;
     motion.fromAngle = motion.angle;
     motion.startMs = nowMs();
     startMoving();
@@ -683,13 +658,6 @@ void PedalEqFace::stepTreadle (double now)
         if (t >= 1.0f)
         {
             motion.angle = g7::pressedAngle;
-
-            if (motion.releaseWhenDown)
-            {
-                releaseTreadle (true);   // a key: down, then up and toggle
-                return;
-            }
-
             stopMovingSoon();   // held down: stays at -9 until released
         }
     }
@@ -799,25 +767,12 @@ void PedalEqFace::paintFocus (juce::Graphics& g) const
     if (mode != Mode::interactive)
         return;
 
-    g.setColour (juce::Colour (theme::colour::accent));
-
     // Faders: 2 face px, 1 px out (they scale with the face). A fader has the
-    // keys only when it was clicked or tabbed to, so its ring shows either way:
-    // it says where the arrows go.
+    // keys only from a click (kit::clickFocus), and its ring then shows that
+    // the arrows go to it (decision 0071's exception to 0059).
     for (int i = 0; i < numFaders; ++i)
         if (faders[(size_t) i]->hasKeyboardFocus (false))
-            g.drawRect (toLocal (faderHit (i).expanded (2.0f)), 2.0f * scale);
-
-    if (! theme::focusRings::visible())
-        return;
-
-    if (treadle->hasKeyboardFocus (false))
-        g.drawRoundedRectangle (toLocal (treadlePlate.expanded (2.0f)), (treadlePlateRadius + 2.0f) * scale, 2.0f * scale);
-
-    // The switches' small hit areas: a 2 px ring 1 px out, on screen.
-    for (auto* sw : { qSwitch.get(), inputSwitch.get() })
-        if (sw->hasKeyboardFocus (false))
-            g.drawRoundedRectangle (toLocal (sw->hit()).expanded (2.0f), 3.0f, 2.0f);
+            theme::paint::focusRingAt (g, toLocal (faderHit (i).expanded (2.0f)), 0.0f, 2.0f * scale, true);
 }
 
 } // namespace encore::kit

@@ -257,7 +257,8 @@ public:
             expectWithinAbsoluteError (kit::PedalEqFace::faceYForDb (30.0f), 52.44f, 0.01f, "clamped to the travel");
 
             auto* fader = face.getFader (3);
-            expect (fader != nullptr && fader->getWantsKeyboardFocus());
+            expect (fader != nullptr && kit::clickFocus::isAllowed (*fader) && ! fader->getWantsKeyboardFocus(),
+                    "a fader takes the keys from a click only (the keys below are sent straight to it)");
             fader->keyPressed (juce::KeyPress (juce::KeyPress::upKey));
             expectWithinAbsoluteError (face.getState().db[3], 0.5f, 1.0e-4f);
             fader->keyPressed (juce::KeyPress (juce::KeyPress::upKey, juce::ModifierKeys::shiftModifier, 0));
@@ -271,21 +272,34 @@ public:
             expectWithinAbsoluteError (face.getState().db[3], 0.0f, 1.0e-4f);
             expect (! moves.empty() && moves.back().first == 3);
 
+            // The switches and the treadle never take the keys (Adrian, 5 Dec): a click, or a screen reader's press.
+            expect (! face.getQSwitch()->getWantsKeyboardFocus() && ! face.getInputSwitch()->getWantsKeyboardFocus()
+                    && ! face.getTreadle()->getWantsKeyboardFocus());
+            expect (! face.getFader (0)->getWantsKeyboardFocus(), "a fader wants the keys only while it holds them (a click)");
+
             bool wide = false;
             int input = 1;
             face.onQChanged = [&] (bool w) { wide = w; };
             face.onInputChanged = [&] (int i) { input = i; };
-            face.getQSwitch()->keyPressed (juce::KeyPress (juce::KeyPress::spaceKey));
+            // A handler needs a window (JUCE gives none to a component without a peer).
+            face.addToDesktop (0);
+            const auto press = [this] (juce::Component* c)
+            {
+                auto* handler = c->getAccessibilityHandler();
+                expect (handler != nullptr, "an accessibility handler");
+
+                if (handler != nullptr)
+                    handler->getActions().invoke (juce::AccessibilityActionType::press);
+            };
+            press (face.getQSwitch());
             expect (wide && face.getState().wide);
-            face.getQSwitch()->keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+            press (face.getQSwitch());
             expect (! wide);
-            face.getInputSwitch()->keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+            press (face.getInputSwitch());
             expectEquals (input, 2);
-            face.getInputSwitch()->keyPressed (juce::KeyPress (juce::KeyPress::upKey));
-            expectEquals (input, 2, "Boost is the top");
-            face.getInputSwitch()->keyPressed (juce::KeyPress (juce::KeyPress::downKey));
-            face.getInputSwitch()->keyPressed (juce::KeyPress (juce::KeyPress::downKey));
-            expectEquals (input, 0);
+            press (face.getInputSwitch());
+            expectEquals (input, 0, "a press cycles: Boost, then Pad");
+            face.removeFromDesktop();
 
             // The treadle (README §8): frames by angle; ease-in press, overshooting release.
             expectEquals (kit::PedalEqFace::frameForAngle (0.0f), 2);
@@ -295,13 +309,15 @@ public:
 
             int toggles = 0;
             face.onTreadleToggled = [&] { ++toggles; };
-            face.getTreadle()->keyPressed (juce::KeyPress (juce::KeyPress::returnKey));
+            face.holdTreadleForTests();
             expect (face.isTreadleMoving() && face.isTreadlePressed());
             face.advanceTreadleForTests (27.5);
             expect (face.getTreadleAngle() < 0.0f && face.getTreadleAngle() > -9.0f, "half way down");
-            face.advanceTreadleForTests (30.0);   // 57.5 ms: down, then up again (a key)
+            face.advanceTreadleForTests (30.0);   // 57.5 ms: down, and held there
+            expectEquals (face.getTreadleAngle(), -9.0f);
+            face.releaseTreadleForTests (true);   // let go inside: toggles
             expect (! face.isTreadlePressed());
-            expectEquals (toggles, 1, "Enter toggles once, at the bottom");
+            expectEquals (toggles, 1, "a release inside toggles once");
 
             auto maxAngle = -100.0f;
             for (int ms = 0; ms < 160; ms += 2)
@@ -449,6 +465,21 @@ public:
             auto& fader = *face.getFader (3);
             expect (kit::clickFocus::isAllowed (fader) && ! fader.getMouseClickGrabsKeyboardFocus(), "only take() gives it the keys");
 
+            // The state, which needs no real focus (always checked; audit item 10).
+            // Never by Tab, and nothing can give it the keys back but take()
+            // (a popup handing focus back, audit item 2): it wants them only while it holds them.
+            expect (! fader.getWantsKeyboardFocus(), "not in the Tab order");
+            kit::clickFocus::take (fader);
+            expect (kit::clickFocus::holder() == &fader);
+            expect (fader.getWantsKeyboardFocus(), "wants the keys while it holds them");
+            kit::clickFocus::take (*face.getFader (4));
+            expect (kit::clickFocus::holder() == face.getFader (4) && ! fader.getWantsKeyboardFocus(), "one holder at a time");
+            kit::clickFocus::release (*face.getFader (4));
+            expect (kit::clickFocus::holder() == nullptr);
+            expect (! face.getFader (4)->getWantsKeyboardFocus() && ! fader.getWantsKeyboardFocus(), "released: wants nothing");
+            fader.grabKeyboardFocus();   // as a closing popup or Tab would
+            expect (! fader.hasKeyboardFocus (false), "focus handed back to a released fader is refused");
+
             if (show.isShowing() && show.hasKeyboardFocus (false))
             {
                 kit::clickFocus::take (fader);
@@ -472,7 +503,8 @@ public:
             }
             else
             {
-                logMessage ("no keyboard focus on this desktop: the click-focus checks skipped");
+                logMessage ("SKIPPED: no keyboard focus on this desktop, so the real-focus checks (arrows, Esc, Space) didn't run;"
+                            " the state checks above did");
             }
 
             show.removeFromDesktop();

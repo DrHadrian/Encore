@@ -22,8 +22,9 @@ namespace encore::kit
     hears the edits through the callbacks.
 
     Interactive (the block stage): eight faders, the Q and Input switches and
-    the treadle are child components that take the mouse, the keyboard and
-    accessibility; the face paints them (hover, focus) from their state.
+    the treadle are child components that take the mouse and accessibility;
+    the face paints them (hover, focus) from their state. Only the faders take
+    the keys, and only from a click (kit::clickFocus, decision 0071).
     The treadle animates its press and release (55 ms down, 160 ms back,
     README §8) with a VBlankAttachment that exists only while it moves.
 
@@ -121,8 +122,10 @@ public:
     bool isTreadleMoving() const noexcept;
     bool isTreadlePressed() const noexcept;
 
-    /** Presses the treadle as a held foot would (tests). */
+    /** Presses the treadle as a held foot would, and lets go (toggling or
+        not, as a release inside or outside it) (tests). */
     void holdTreadleForTests();
+    void releaseTreadleForTests (bool toggle);
 
     /** Moves the treadle's clock (tests; nothing in the app calls it). */
     void advanceTreadleForTests (double ms);
@@ -173,7 +176,6 @@ private:
         double startMs = 0.0;
         float angle = 0.0f;
         bool moving = false;
-        bool releaseWhenDown = false;   // a key press: down, then up and toggle
     } motion;
 
     juce::VBlankAttachment vblank;   // only while the treadle moves
