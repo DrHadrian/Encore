@@ -201,6 +201,10 @@ public:
     /** The preset the block's playing set was picked from ("" = none). */
     juce::String getBlockPreset (int blockIndex) const;
 
+    /** The block's id (BlockModel::id) at this index of the active patch, or ""
+        (a menu or dialog checks it's still the same block before it acts). */
+    juce::String getBlockId (int blockIndex) const;
+
     /** Whether the block's preset parameters differ from its preset's values
         by more than half a step (choices: at all). Worked out, never stored,
         so a change set back by hand clears it. False with no preset. */

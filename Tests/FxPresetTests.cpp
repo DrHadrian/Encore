@@ -183,6 +183,13 @@ public:
             expect (! session.isPresetEdited (4), "and its sound");
             expect (session.backToPreset (4), "back to a preset only in the show works");
 
+            // A name only the show keeps is taken: a rename can't overwrite its copy (U1 audit).
+            expect (library.save ("pedalEq", { "Other", { { "g800", 1.0f } } }).wasOk());
+            expect (session.renamePreset ("pedalEq", "Other", "lead 2", library).failed(), "the show's Lead 2");
+            expect (library.exists ("pedalEq", "Other") && session.getShowPresets ("pedalEq").at ("Lead 2").at ("g800") == 3.0f,
+                    "nothing renamed, the copy untouched");
+            expect (library.remove ("pedalEq", "Other").wasOk());
+
             expect (session.keepPresetOnComputer ("pedalEq", "Lead 2", library).wasOk());
             expect (library.exists ("pedalEq", "Lead 2"), "kept on this computer again");
 

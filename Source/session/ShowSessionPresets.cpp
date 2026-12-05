@@ -77,6 +77,13 @@ juce::String ShowSession::getBlockPreset (int blockIndex) const
     return block != nullptr ? block->preset : juce::String();
 }
 
+juce::String ShowSession::getBlockId (int blockIndex) const
+{
+    const auto* patch = findPatchForKey (activePatchId);
+    const auto* block = patch != nullptr ? patch->blockAt (blockIndex) : nullptr;
+    return block != nullptr ? block->id : juce::String();
+}
+
 bool ShowSession::isPresetEdited (int blockIndex) const
 {
     const auto* patch = findPatchForKey (activePatchId);
@@ -233,6 +240,14 @@ juce::Result ShowSession::renamePreset (const juce::String& blockType, const juc
                                         PresetLibrary& library)
 {
     const auto newName = to.trim();
+
+    // A name only this show keeps (its copy of a preset not on this computer)
+    // is taken too, so the rename can't overwrite it (U1 audit).
+    if (! newName.equalsIgnoreCase (from))
+        if (const auto type = show.presets.find (blockType); type != show.presets.end())
+            for (const auto& [name, values] : type->second)
+                if (name.equalsIgnoreCase (newName))
+                    return juce::Result::fail ("A preset with this name already exists");
 
     if (library.exists (blockType, from))
         if (const auto renamed = library.rename (blockType, from, newName); renamed.failed())
