@@ -349,6 +349,14 @@ void PedalEqBlock::resetBlock() noexcept
     hot.store (false, std::memory_order_relaxed);
 }
 
+bool PedalEqBlock::isClipHeard() const noexcept
+{
+    if (realClip.getChoiceIndex() == (int) RealClip::on || input.getChoiceIndex() == (int) Input::boost)
+        return true;
+
+    return std::any_of (bands.begin(), bands.end(), [] (const Parameter* b) { return b->getValue() > 0.0f; });
+}
+
 bool PedalEqBlock::clipNeeded() const noexcept
 {
     // Real pedal clipping: always in the path, so a hot input clips too.

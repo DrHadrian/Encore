@@ -96,6 +96,9 @@ namespace
             return juce::String (juce::CharPointer_UTF8 ("Where the 9 V clip bites: 18 V clean, 9 V as the pedal, 9 V dying battery "
                                                           "breaks up 6 dB sooner, Starved 12 dB sooner. Only where the clip is in the path "
                                                           "(Boost, a slider up, or Real pedal clipping On). Saved in presets"));
+        if (id == "supplyUnheard")
+            return "Supply has no effect now: the clip is in the path only with Input on Boost, a slider above 0 dB, "
+                   "or Real pedal clipping On";
         if (id == "quality")
             return juce::String (juce::CharPointer_UTF8 ("Oversampling of the 9 V clip: Live 2\xc3\x97, High 4\xc3\x97, Max 8\xc3\x97"));
         return {};
@@ -479,6 +482,17 @@ public:
                         changed = true;
                     }
             }
+
+            // Supply only matters where the clip is in the path (Adrian, 5 Dec, after the U1 audit).
+            if (pedalEq != nullptr)
+                for (int i = 0; i < choiceBoxes.size(); ++i)
+                    if (const auto heard = pedalEq->isClipHeard();
+                        choiceParams[(size_t) i]->getSpec().id == "supply" && choiceBoxes[i]->isEnabled() != heard)
+                    {
+                        choiceBoxes[i]->setEnabled (heard);
+                        choiceBoxes[i]->setTooltip (heard ? fxTooltip ("supply") : fxTooltip ("supplyUnheard"));
+                        changed = true;
+                    }
         }
 
         if (plugin != nullptr)

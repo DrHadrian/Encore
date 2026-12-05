@@ -459,6 +459,32 @@ public:
             }
         }
 
+        beginTest ("Supply is heard only with the clip in the path: a slider above 0, Input Boost, or Real pedal clipping On");
+        {
+            PedalEqBlock eq;
+            const auto flat = [&eq]
+            {
+                for (const auto* id : { "g100", "g200", "g400", "g800", "g1k6", "g3k2", "g6k4", "level" })
+                    eq.findParameter (id)->setValue (0.0f);
+                eq.findParameter ("input")->setValue ((float) PedalEqBlock::Input::normal);
+                eq.findParameter ("realClip")->setValue ((float) PedalEqBlock::RealClip::off);
+            };
+            flat();
+            expect (! eq.isClipHeard(), "flat: no clip, Supply does nothing");
+            eq.findParameter ("level")->setValue (6.0f);
+            expect (! eq.isClipHeard(), "Level is after the clip");
+            eq.findParameter ("g6k4")->setValue (-6.0f);
+            expect (! eq.isClipHeard(), "cuts only");
+            eq.findParameter ("g400")->setValue (0.5f);
+            expect (eq.isClipHeard(), "a slider above 0");
+            flat();
+            eq.findParameter ("input")->setValue ((float) PedalEqBlock::Input::boost);
+            expect (eq.isClipHeard(), "Input Boost");
+            flat();
+            eq.findParameter ("realClip")->setValue ((float) PedalEqBlock::RealClip::on);
+            expect (eq.isClipHeard(), "Real pedal clipping On");
+        }
+
         beginTest ("Supply: the same curve moved, 1 dB down at +12, +6, 0 and -6 dBFS; HOT follows it");
         {
             // The peak's gain change at each supply's 1 dB point (internal level, after Boost).

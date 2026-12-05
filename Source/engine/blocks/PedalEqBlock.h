@@ -60,6 +60,12 @@ public:
     /** The clip's scale for a supply (linear; 1 = 9 V). Any thread. */
     static float supplyScaleFor (Supply) noexcept;
 
+    /** Whether the settings put the clip in the path (so Supply is heard):
+        Real pedal clipping On, Input Boost, or a slider above 0 dB. From the
+        parameters' values, for the UI (the inspector greys Supply otherwise).
+        Any thread. */
+    bool isClipHeard() const noexcept;
+
     // Classic Q is proportional (EQ-PLAN §3.1, like an analog gyrator graphic
     // EQ): about 1.3 octaves (Q 1.07) near 0 dB, narrowing linearly to about
     // 0.5 octave (Q 2.87) at +/-15 dB. Wide is a constant Q of 1.07.
