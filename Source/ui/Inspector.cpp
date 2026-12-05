@@ -73,12 +73,13 @@ namespace
         return display (p.toText (v));
     }
 
-    /** FX Unit setup choices shown straight under Character, in this order
+    /** FX Unit choices shown straight under Character, in this order
         (fx-g7-README §10.3: Capture level and Real pedal clipping go with the
-        capture); the other setup choices follow (Quality). */
+        capture; Supply with the clipping, Adrian 5 Dec); the other setup
+        choices follow (Quality). */
     const juce::StringArray& captureChoiceIds()
     {
-        static const juce::StringArray ids { "captureLevel", "realClip" };
+        static const juce::StringArray ids { "captureLevel", "realClip", "supply" };
         return ids;
     }
 
@@ -91,6 +92,10 @@ namespace
         if (id == "realClip")
             return "On: the 9 V clip is always in the path, so a hot input clips like a real pedal. "
                    "Off: only when a slider is above 0 dB or Input is Boost";
+        if (id == "supply")
+            return juce::String (juce::CharPointer_UTF8 ("Where the 9 V clip bites: 18 V clean, 9 V as the pedal, 9 V dying battery "
+                                                          "breaks up 6 dB sooner, Starved 12 dB sooner. Only where the clip is in the path "
+                                                          "(Boost, a slider up, or Real pedal clipping On). Saved in presets"));
         if (id == "quality")
             return juce::String (juce::CharPointer_UTF8 ("Oversampling of the 9 V clip: Live 2\xc3\x97, High 4\xc3\x97, Max 8\xc3\x97"));
         return {};
@@ -299,8 +304,8 @@ public:
 
                 for (auto& p : block->getParameters())
                     if (p->isChoice())
-                        (block->isPresetParameter (*p) ? face
-                            : captureChoiceIds().contains (p->getSpec().id) ? withCapture : setup).push_back (p.get());
+                        (captureChoiceIds().contains (p->getSpec().id) ? withCapture
+                            : block->isPresetParameter (*p) ? face : setup).push_back (p.get());
 
                 std::sort (withCapture.begin(), withCapture.end(), [] (auto* a, auto* b)
                            { return captureChoiceIds().indexOf (a->getSpec().id) < captureChoiceIds().indexOf (b->getSpec().id); });

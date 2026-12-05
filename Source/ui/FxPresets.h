@@ -63,8 +63,10 @@ namespace fxPresets
     void showMenu (juce::Component& button, Target target);
 
     /** Runs one item: picks and saves at once; Save as new, Rename and Delete
-        through their dialogs over `from`'s window (Save under a taken name
-        asks to replace first). */
+        through their dialogs over `from`'s window. A name in use is any user
+        preset of this unit (on this computer or in this show) or a factory
+        preset's name: Save under a preset's asks to replace it first; a
+        factory name is refused in both dialogs. */
     void run (juce::Component& from, const Target& target, Item item);
 
     /** The name Save preset proposes: the picked user preset's own name, a
@@ -82,11 +84,16 @@ namespace fxPresets
     public:
         enum class Kind { save, rename, replace, remove };
 
-        /** `taken`: for Save and Rename, whether a name is in use (Rename
-            then says so in amber and its button stays off; Save asks to
-            replace after). */
+        /** What a typed name is already: nothing, a preset of the user's (on
+            this computer or in this show), or a factory preset's name. */
+        enum class NameUse { free, preset, factory };
+
+        /** `nameUse`: for Save and Rename (null: every name is free). A name
+            in use says so in amber, live, and the button stays off: always
+            for a factory name; for a preset's, in Rename (Save then asks to
+            replace it). */
         Dialog (Kind, const juce::String& unitName, const juce::String& presetName,
-                std::function<bool (const juce::String&)> taken, std::function<void (juce::String)> done);
+                std::function<NameUse (const juce::String&)> nameUse, std::function<void (juce::String)> done);
         ~Dialog();
 
         juce::Component& getOverlay() noexcept { return *overlay; }

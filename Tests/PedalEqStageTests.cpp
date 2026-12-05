@@ -339,8 +339,9 @@ public:
             cancelled->cancel();
             expectEquals (answer, juce::String(), "Esc / Cancel answers nothing");
 
+            using Use = fxPresets::Dialog::NameUse;
             auto rename = std::make_unique<fxPresets::Dialog> (fxPresets::Dialog::Kind::rename, "Pedal EQ", "My lead",
-                                                               [] (const juce::String& n) { return n == "Tour clean"; },
+                                                               [] (const juce::String& n) { return n == "Tour clean" ? Use::preset : n == "Scoop" ? Use::factory : Use::free; },
                                                                [&] (juce::String a) { answer = a; });
             rename->getNameField()->setText ("Tour clean", true);
             juce::MessageManager::getInstance()->runDispatchLoopUntil (20);   // TextEditor tells its listeners async
@@ -348,6 +349,20 @@ public:
             rename->getNameField()->setText ("Tour clean 2", true);
             juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
             expect (rename->getPrimary().isEnabled());
+            rename->getNameField()->setText ("scoop", true);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            expect (rename->getPrimary().isEnabled(), "the use test is the caller's (it ignores case)");
+
+            // Save: a preset's name is allowed (it asks to replace after); a factory name isn't.
+            auto save = std::make_unique<fxPresets::Dialog> (fxPresets::Dialog::Kind::save, "Pedal EQ", "Lead",
+                                                             [] (const juce::String& n) { return n == "Tour clean" ? Use::preset : n == "Scoop" ? Use::factory : Use::free; },
+                                                             [] (juce::String) {});
+            save->getNameField()->setText ("Tour clean", true);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            expect (save->getPrimary().isEnabled(), "Save under a preset's name: asks to replace after");
+            save->getNameField()->setText ("Scoop", true);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            expect (! save->getPrimary().isEnabled(), "Save under a factory preset's name: refused");
         }
 
         beginTest ("The preset actions run through their dialogs: save as new, a taken name asks to replace, rename, keep, delete");
@@ -439,6 +454,21 @@ public:
             expect (answer ({}, "Delete"), "the Delete dialog");
             expect (! library.exists ("pedalEq", "Lead 2"), "gone from this computer");
 
+            // "Lead 2" is now only in this show: Save under it asks to replace too (Cancel here).
+            fxPresets::run (panel, target, { fxPresets::Action::saveNew, {} });
+            expect (answer ("Lead 2", "Save"), "Save under a preset only in this show");
+            expect (answer ({}, "Cancel"), "asks to replace first");
+            expect (! library.exists ("pedalEq", "Lead 2"), "Cancel saved nothing");
+            expectEquals (window.getNumChildComponents(), children);
+
+            // A factory preset's name: Save stays off; Cancel.
+            fxPresets::run (panel, target, { fxPresets::Action::saveNew, {} });
+            expect (answer ("Scoop", "Save"), "the Save dialog");
+            expect (window.getNumChildComponents() == children + 1, "Save is off: the dialog stays");
+            expect (answer ({}, "Cancel"));
+            expect (! library.exists ("pedalEq", "Scoop"));
+            expectEquals (window.getNumChildComponents(), children);
+
             // The show keeps its copy: it's now "in this show", and Keep puts it back.
             int highlight = 0;
             const auto texts = menuTexts (panel.buildPresetMenu (highlight));
@@ -475,17 +505,28 @@ public:
             inspector.setBlock (engine.getChain(), 4);
             inspector.refresh();
 
+            // The Supply row (Adrian, 5 Dec, after the package) sits under Real pedal
+            // clipping: the boards' rows from Quality on are 28 px lower here. So the
+            // part down to Real pedal clipping is compared in place, the rest moved.
+            constexpr int supplyRowTop = 318, supplyRowH = 28;   // in the window (Real pedal clipping ends at 318)
+
             const auto shot = [&] (const juce::String& target, juce::Rectangle<int> area, double limit)
             {
                 inspector.refresh();
-                const auto drawn = inspector.createComponentSnapshot (area - inspector.getPosition(), false, 1.0f);
+                const auto drawn = inspector.createComponentSnapshot ((area - inspector.getPosition()).withHeight (area.getHeight() + supplyRowH), false, 1.0f);
                 writeSnapshot (drawn, target + "-inspector");
                 const auto image = stageTarget (target);
 
                 if (image.isValid())
                 {
-                    const auto mean = meanDiff (image, area, drawn);
-                    logMessage (target + " inspector: mean difference " + juce::String (mean, 2));
+                    const auto top = area.withBottom (supplyRowTop);
+                    const auto rest = area.withTop (supplyRowTop);
+                    const auto drawnTop = drawn.getClippedImage ({ 0, 0, area.getWidth(), top.getHeight() });
+                    const auto drawnRest = drawn.getClippedImage ({ 0, top.getHeight() + supplyRowH, area.getWidth(), rest.getHeight() });
+                    const auto meanTop = meanDiff (image, top, drawnTop), meanRest = meanDiff (image, rest, drawnRest);
+                    const auto mean = (meanTop * top.getHeight() + meanRest * rest.getHeight()) / area.getHeight();
+                    logMessage (target + " inspector: mean difference " + juce::String (mean, 2)
+                                + " (to Real pedal clipping " + juce::String (meanTop, 2) + ", from Quality " + juce::String (meanRest, 2) + ")");
                     expectLessThan (mean, limit, target + " inspector");
                 }
             };

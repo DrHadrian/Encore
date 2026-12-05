@@ -51,6 +51,15 @@ public:
     enum class CaptureLevel { asCaptured = 0, levelMatched = 1 };
     enum class RealClip { off = 0, on = 1 };
 
+    // The supply sets where the 9 V clip bites (Adrian, 5 Dec, for the rig
+    // test): the same curve, moved. 1 dB down at +12, +6 (today's), 0 and
+    // -6 dBFS. Saved in presets; only matters where the clip is in the path.
+    enum class Supply { eighteenVolt = 0, nineVolt = 1, dyingBattery = 2, starved = 3 };
+    static constexpr std::array<float, 4> supplyShiftDb { 6.0f, 0.0f, -6.0f, -12.0f };
+
+    /** The clip's scale for a supply (linear; 1 = 9 V). Any thread. */
+    static float supplyScaleFor (Supply) noexcept;
+
     // Classic Q is proportional (EQ-PLAN §3.1, like an analog gyrator graphic
     // EQ): about 1.3 octaves (Q 1.07) near 0 dB, narrowing linearly to about
     // 0.5 octave (Q 2.87) at +/-15 dB. Wide is a constant Q of 1.07.
@@ -178,6 +187,7 @@ private:
     Parameter& quality;
     Parameter& captureLevel;
     Parameter& realClip;
+    Parameter& supply;   // last: added after B1 (old shows have no value: 9 V, as before)
 
     // Audio thread.
     void processInput (float* const* channels, int numChannels, int numSamples) noexcept;
@@ -195,6 +205,10 @@ private:
     // crossfade between the two settings, at no extra cost.
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Linear> inputGain;
 
+    // The supply's scale on the clip, moved over 10 ms (a choice crossfades:
+    // the clip at scale s is s * clip (x / s), so a ramp of s moves it smoothly).
+    juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> supplyScale;
+    float clipScaleFrom = 1.0f, clipScaleTo = 1.0f;   // this block's ramp, for runClip
     // The capture: handed over lock-free, crossfaded on a swap, freed on
     // the message thread (collectGarbage), as the amp's models are.
     const FileSlot fileSlot { juce::String (juce::CharPointer_UTF8 ("Load capture\xe2\x80\xa6")), "*.nam" };

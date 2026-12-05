@@ -158,7 +158,7 @@ public:
                 ids.add (p->getSpec().id);
 
             expectEquals (ids.joinIntoString (","),
-                          juce::String ("g100,g200,g400,g800,g1k6,g3k2,g6k4,level,qMode,input,quality,captureLevel,realClip"));
+                          juce::String ("g100,g200,g400,g800,g1k6,g3k2,g6k4,level,qMode,input,quality,captureLevel,realClip,supply"));
 
             for (const auto* id : { "g100", "g200", "g400", "g800", "g1k6", "g3k2", "g6k4", "level" })
             {
@@ -180,11 +180,14 @@ public:
             expectEquals (choices ("quality"), juce::String ("Live | High | Max"));
             expectEquals (choices ("captureLevel"), juce::String ("As captured | Level-matched"));
             expectEquals (choices ("realClip"), juce::String ("Off | On"));
+            expectEquals (choices ("supply"), juce::String ("18 V | 9 V | 9 V dying battery | Starved"));
             expectEquals (choiceDefault ("qMode"), 0);
             expectEquals (choiceDefault ("input"), 1);
             expectEquals (choiceDefault ("quality"), 0);
             expectEquals (choiceDefault ("captureLevel"), 0);
             expectEquals (choiceDefault ("realClip"), 0);
+            expectEquals (choiceDefault ("supply"), 1, "9 V: old shows sound as before");
+            expect (eq.isPresetParameter (*eq.findParameter ("supply")), "the supply is the sound: presets keep it");
         }
 
         beginTest ("Keeps the channels it gets; no tail");
@@ -456,6 +459,75 @@ public:
             }
         }
 
+        beginTest ("Supply: the same curve moved, 1 dB down at +12, +6, 0 and -6 dBFS; HOT follows it");
+        {
+            // The peak's gain change at each supply's 1 dB point (internal level, after Boost).
+            const std::pair<int, float> points[] { { 0, 12.0f }, { 1, 6.0f }, { 2, 0.0f }, { 3, -6.0f } };
+
+            for (const auto& [index, oneDbPoint] : points)
+            {
+                PedalEqBlock eq;
+                eq.findParameter ("input")->setValue (2.0f);
+                eq.findParameter ("supply")->setValue ((float) index);
+                const auto in = toneAt (200.0, oneDbPoint - 6.0f, sampleRate, 0.5);
+                const auto out = play (eq, in, sampleRate);
+                const auto change = (double) (toDb (peak (out, (int) out.size() / 2, (int) out.size())) - oneDbPoint);
+                expectWithinAbsoluteError (change, -1.0, 0.15, "supply " + juce::String (index));
+
+                // Clean 12 dB under it; HOT only once it works.
+                PedalEqBlock clean;
+                clean.findParameter ("input")->setValue (2.0f);
+                clean.findParameter ("supply")->setValue ((float) index);
+                const auto quiet = play (clean, toneAt (200.0, oneDbPoint - 6.0f - 13.0f, sampleRate, 0.5), sampleRate);
+                expectLessThan (thdDb (quiet, 200.0, sampleRate), -60.0, "clean under the knee, supply " + juce::String (index));
+                expect (! clean.isHot());
+            }
+
+            // A Boosted guitar peaking at -6 dBFS (0 dBFS inside) lights HOT on Starved, not on 9 V.
+            PedalEqBlock starved, nine;
+
+            for (auto* eq : { &starved, &nine })
+                eq->findParameter ("input")->setValue (2.0f);
+
+            starved.findParameter ("supply")->setValue (3.0f);
+            play (starved, toneAt (200.0, -6.0f, sampleRate, 0.2), sampleRate);
+            play (nine, toneAt (200.0, -6.0f, sampleRate, 0.2), sampleRate);
+            expect (starved.isHot(), "Starved: HOT at 0 dBFS inside");
+            expect (! nine.isHot(), "9 V: not HOT there");
+        }
+
+        beginTest ("Switching the supply moves the clip over 10 ms: no jump");
+        {
+            PedalEqBlock eq;
+            eq.findParameter ("input")->setValue (2.0f);
+            eq.prepare ({ sampleRate, 64 });
+            eq.reset();
+            auto tone = toneAt (200.0, 3.0f, sampleRate, 0.4);   // into the clip at 9 V and Starved
+            auto biggestStep = 0.0f;
+            auto last = 0.0f;
+
+            for (int start = 0; start + 64 <= (int) tone.size(); start += 64)
+            {
+                if (start == 64 * 200)
+                    eq.findParameter ("supply")->setValue (3.0f);
+
+                float* channels[1] = { tone.data() + start };
+                eq.process (channels, 1, 64, {});
+
+                for (int i = 0; i < 64; ++i)
+                {
+                    if (start + i > 64 * 100)
+                        biggestStep = juce::jmax (biggestStep, std::abs (tone[(size_t) (start + i)] - last));
+
+                    last = tone[(size_t) (start + i)];
+                }
+            }
+
+            // A 200 Hz sine at its clipped peak moves at most 2*pi*200/48000 * peak per sample.
+            const auto sineStep = juce::MathConstants<float>::twoPi * 200.0f / (float) sampleRate * 2.0f;
+            expectLessThan (biggestStep, sineStep * 1.5f, "no click when the supply changes");
+        }
+
         beginTest ("Aliasing of the clip falls with Quality");
         {
             // Slammed: Boost, every slider at +15 and a +24 dBFS 2.5 kHz tone,
@@ -614,7 +686,7 @@ public:
                     return;
 
                 const auto values = presets::valuesFor (block, *preset);
-                expectEquals ((int) values.size(), 10, "the sliders, Level, Q and Input");
+                expectEquals ((int) values.size(), 11, "the sliders, Level, Q, Input and Supply");
 
                 for (const auto& [param, value] : values)
                 {
@@ -646,7 +718,9 @@ public:
             eq.findParameter ("captureLevel")->setValue (1.0f);
             eq.findParameter ("realClip")->setValue (1.0f);
             eq.findParameter ("g3k2")->setValue (-9.0f);
+            eq.findParameter ("supply")->setValue (3.0f);
             presets::apply (eq, *presets::find (eq, "midPush"));
+            expectEquals (eq.findParameter ("supply")->getChoiceIndex(), 1, "a factory preset plays on 9 V");
 
             expectEquals (eq.findParameter ("g800")->getValue(), 6.0f);
             expectEquals (eq.findParameter ("g3k2")->getValue(), 0.0f, "a slider the preset doesn't list goes to 0");

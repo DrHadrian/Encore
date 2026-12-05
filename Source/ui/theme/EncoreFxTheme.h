@@ -82,6 +82,7 @@ namespace g7
     constexpr float faderHitW = 14.4f, plateTop = 42.0f, plateBottom = 128.0f;
     constexpr float capW = 19.0f, capH = 16.0f;
     constexpr float catchDb = 0.3f;         // within ±0.3 dB a drag lands on 0
+    constexpr float catchPx = 10.0f;        // a drag holds at 0 dB for this many screen px (rig test, 5 Dec)
 
     // LEDs (image drawn centred on the bezel)
     constexpr float powerLedX = 80.0f,  powerLedY = 17.0f, powerLedImage = 46.0f;

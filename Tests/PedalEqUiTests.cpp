@@ -10,6 +10,7 @@
 #include "ui/ChainStrip.h"
 #include "ui/kit/FxArt.h"
 #include "ui/kit/MenuHeader.h"
+#include "ui/kit/ClickFocus.h"
 #include "ui/kit/PedalEqFace.h"
 #include "ui/kit/PedalEqCurve.h"
 #include "ui/PedalEqCurveData.h"
@@ -412,6 +413,69 @@ public:
             }
 
             expectEquals (kit::fxArt::numCached(), before);
+        }
+
+        beginTest ("The 0 dB catch holds a drag for 10 px, then goes on where it left off (rig test, 5 Dec)");
+        {
+            const auto k = 3.9f;   // screen px per dB at 1.8
+            const auto half = theme::fx::g7::catchPx * 0.5f;
+            using Face = kit::PedalEqFace;
+            expectEquals (Face::dragWithCatch (0.0f, 4.0f, k), 0.0f, "from 0, 4 px up: still 0");
+            expectEquals (Face::dragWithCatch (0.0f, -4.9f, k), 0.0f, "from 0, 4.9 px down: still 0");
+            expectWithinAbsoluteError (Face::dragWithCatch (0.0f, half + 3.9f, k), 1.0f, 1.0e-4f, "past it, 1 dB per 3.9 px");
+            expectWithinAbsoluteError (Face::dragWithCatch (2.0f, 0.0f, k), 2.0f, 1.0e-4f, "no drag, no change");
+            expectWithinAbsoluteError (Face::dragWithCatch (2.0f, -2.0f * k, k), 0.0f, 1.0e-4f, "down to 0 dB");
+            expectEquals (Face::dragWithCatch (2.0f, -2.0f * k - 9.0f, k), 0.0f, "held at 0 for 10 px");
+            expectWithinAbsoluteError (Face::dragWithCatch (2.0f, -2.0f * k - 10.0f - k, k), -1.0f, 1.0e-4f, "then on: -1 dB");
+            expectWithinAbsoluteError (Face::dragWithCatch (-3.0f, 3.0f * k + 10.0f + 2.0f * k, k), 2.0f, 1.0e-4f, "up through it");
+        }
+
+        beginTest ("A click on a G7 fader or point takes the keys; Esc or release hands them back to the show (rig test, 5 Dec)");
+        {
+            // The show's window wants the keys; the fader takes them from a click.
+            juce::Component show;
+            show.setWantsKeyboardFocus (true);
+            kit::PedalEqFace face { kit::PedalEqFace::Mode::interactive };
+            face.setScale (1.0f);
+            show.addAndMakeVisible (face);
+            show.setBounds (0, 0, 400, 400);
+            show.addToDesktop (0);
+            show.setVisible (true);
+            show.toFront (true);
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (200);
+            show.grabKeyboardFocus();
+            logMessage (juce::String ("showing ") + (show.isShowing() ? "yes" : "no") + ", focus " + (show.hasKeyboardFocus (false) ? "yes" : "no"));
+
+            auto& fader = *face.getFader (3);
+            expect (kit::clickFocus::isAllowed (fader) && ! fader.getMouseClickGrabsKeyboardFocus(), "only take() gives it the keys");
+
+            if (show.isShowing() && show.hasKeyboardFocus (false))
+            {
+                kit::clickFocus::take (fader);
+                expect (fader.hasKeyboardFocus (false), "the clicked fader has the keys");
+                expect (kit::clickFocus::holder() == &fader);
+
+                // Up nudges it; Right selects the next fader; Esc hands the keys back.
+                fader.keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+                expectEquals (face.getState().db[3], 0.5f);
+                fader.keyPressed (juce::KeyPress (juce::KeyPress::rightKey));
+                expect (face.getFader (4)->hasKeyboardFocus (false), "Right: the 1.6 kHz fader");
+                face.getFader (4)->keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+                expect (show.hasKeyboardFocus (false), "Esc: the show has the keys again");
+                expect (kit::clickFocus::holder() == nullptr);
+
+                // Space is never the fader's.
+                kit::clickFocus::take (fader);
+                expect (! fader.keyPressed (juce::KeyPress (juce::KeyPress::spaceKey)), "Space goes on to the show");
+                kit::clickFocus::release (fader);
+                expect (show.hasKeyboardFocus (false));
+            }
+            else
+            {
+                logMessage ("no keyboard focus on this desktop: the click-focus checks skipped");
+            }
+
+            show.removeFromDesktop();
         }
     }
 };

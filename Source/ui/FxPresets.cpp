@@ -223,6 +223,29 @@ void run (juce::Component& from, const Target& target, Item item)
     auto* libraryPtr = &library;
     const auto ref = item.presetRef;
 
+    // A name in use: a factory preset's, or a user preset's on this computer or in this show.
+    juce::StringArray factoryNames;
+
+    for (const auto& p : block->getFactoryPresets())
+        factoryNames.add (p.name);
+
+    const auto nameUse = [sessionPtr, libraryPtr, type, factoryNames] (const juce::String& typed)
+    {
+        const auto name = typed.trim();
+
+        if (factoryNames.contains (name, true))
+            return Dialog::NameUse::factory;
+
+        if (libraryPtr->exists (type, name))
+            return Dialog::NameUse::preset;
+
+        for (const auto& [shown, values] : sessionPtr->getShowPresets (type))
+            if (shown.equalsIgnoreCase (name))
+                return Dialog::NameUse::preset;
+
+        return Dialog::NameUse::free;
+    };
+
     switch (item.action)
     {
         case Action::pick:        session.pickPreset (index, ref, library);         afterEdit(); break;
@@ -235,14 +258,14 @@ void run (juce::Component& from, const Target& target, Item item)
             juce::Component::SafePointer<juce::Component> safeFrom (&from);
 
             show (from, std::make_unique<Dialog> (
-                Kind::save, unit, proposedName (session, index, *block, library), nullptr,
-                [safeFrom, sessionPtr, libraryPtr, index, unit, type, afterEdit] (juce::String name)
+                Kind::save, unit, proposedName (session, index, *block, library), nameUse,
+                [safeFrom, sessionPtr, libraryPtr, index, unit, nameUse, afterEdit] (juce::String name)
                 {
                     if (name.isEmpty())
                         return;
 
-                    // A name that exists asks first: Replace "My lead"?
-                    if (libraryPtr->exists (type, name))
+                    // A preset's name asks first: Replace "My lead"? (A factory name can't get here.)
+                    if (nameUse (name) == Dialog::NameUse::preset)
                     {
                         if (safeFrom != nullptr)
                             show (*safeFrom, std::make_unique<Dialog> (
@@ -267,7 +290,7 @@ void run (juce::Component& from, const Target& target, Item item)
         case Action::rename:
             show (from, std::make_unique<Dialog> (
                 Kind::rename, unit, ref,
-                [libraryPtr, type, ref] (const juce::String& name) { return ! name.equalsIgnoreCase (ref) && libraryPtr->exists (type, name); },
+                nameUse,
                 [sessionPtr, libraryPtr, type, ref, afterEdit] (juce::String name)
                 {
                     if (name.isNotEmpty() && name != ref)
@@ -305,8 +328,14 @@ juce::String proposedName (const ShowSession& session, int blockIndex, const Blo
         return name;
 
     // A factory preset: its name and the first free number ("Mid push 2").
+    const auto shown = session.getShowPresets (block.getTypeId());
+    const auto inShow = [&shown] (const juce::String& candidate)
+    {
+        return std::any_of (shown.begin(), shown.end(), [&candidate] (const auto& p) { return p.first.equalsIgnoreCase (candidate); });
+    };
+
     for (int n = 2; n < 1000; ++n)
-        if (const auto candidate = name + " " + juce::String (n); ! library.exists (block.getTypeId(), candidate))
+        if (const auto candidate = name + " " + juce::String (n); ! library.exists (block.getTypeId(), candidate) && ! inShow (candidate))
             return candidate;
 
     return name;
@@ -316,8 +345,9 @@ juce::String proposedName (const ShowSession& session, int blockIndex, const Blo
 class Dialog::Body final : public juce::Component
 {
 public:
-    Body (Dialog& d, Kind k, const juce::String& unitName, const juce::String& presetName, std::function<bool (const juce::String&)> isTaken)
-        : dialog (d), kind (k), taken (std::move (isTaken))
+    Body (Dialog& d, Kind k, const juce::String& unitName, const juce::String& presetName,
+          std::function<Dialog::NameUse (const juce::String&)> nameUse)
+        : dialog (d), kind (k), use (std::move (nameUse))
     {
         if (kind == Kind::save || kind == Kind::rename)
         {
@@ -362,20 +392,36 @@ public:
 
     juce::String getName() const { return field.getText().trim(); }
 
-    /** An empty name keeps Save off; Rename also with a taken one (Save asks to replace after). */
+    /** An empty name keeps the button off; so does a name in use, live: a
+        factory one in both dialogs, a preset's in Rename (Save asks to
+        replace it after). */
     bool canConfirm() const
     {
         if (kind == Kind::replace || kind == Kind::remove)
             return true;
 
-        return getName().isNotEmpty() && ! (kind == Kind::rename && showsError());
+        return getName().isNotEmpty() && errorText().isEmpty();
     }
 
-    bool showsError() const
+    juce::String errorText() const
     {
-        return kind == Kind::rename && taken != nullptr && getName().isNotEmpty()
-            && ! getName().equalsIgnoreCase (original) && taken (getName());
+        if ((kind != Kind::save && kind != Kind::rename) || use == nullptr || getName().isEmpty())
+            return {};
+
+        if (kind == Kind::rename && getName().equalsIgnoreCase (original))
+            return {};
+
+        switch (use (getName()))
+        {
+            case Dialog::NameUse::factory: return "A factory preset has this name";
+            case Dialog::NameUse::preset:  return kind == Kind::rename ? juce::String ("A preset with this name already exists") : juce::String();
+            case Dialog::NameUse::free:    break;
+        }
+
+        return {};
     }
+
+    bool showsError() const { return errorText().isNotEmpty(); }
 
     void update()
     {
@@ -405,12 +451,18 @@ public:
         {
             r.removeFromTop ((float) fieldH);
 
-            // The error sits in the gap under the field (Rename only).
+            // Rename's error sits in the gap under the field (room kept for it);
+            // Save's (a factory name) stands in for the help, which has none.
             const auto under = r.removeFromTop ((float) (gap + (kind == Kind::rename ? errorRoom : 0)));
 
-            if (showsError())
-                paint::text (g, "A preset with this name already exists", under.withX ((float) fieldX - 1.0f).withRight (r.getRight()),
-                             type::caption, colour::amber);
+            if (showsError() && kind == Kind::rename)
+                paint::text (g, errorText(), under.withX ((float) fieldX - 1.0f).withRight (r.getRight()), type::caption, colour::amber);
+
+            if (showsError() && kind == Kind::save)
+            {
+                paint::text (g, errorText() + ": pick another name.", r.removeFromTop ((float) helpLineH), type::bodySmall, colour::amber);
+                return;
+            }
         }
         else
         {
@@ -435,19 +487,19 @@ public:
 private:
     Dialog& dialog;
     const Kind kind;
-    std::function<bool (const juce::String&)> taken;
+    std::function<Dialog::NameUse (const juce::String&)> use;
     juce::Label label;
     juce::String help, question, original;
 };
 
 Dialog::Dialog (Kind k, const juce::String& unitName, const juce::String& presetName,
-                std::function<bool (const juce::String&)> taken, std::function<void (juce::String)> done)
+                std::function<NameUse (const juce::String&)> nameUse, std::function<void (juce::String)> done)
     : kind (k),
       frame (k == Kind::save ? "Save preset" : k == Kind::rename ? "Rename preset" : k == Kind::replace ? "Replace preset" : "Delete preset",
              k == Kind::save ? "Close: don't save" : "Close: change nothing"),
       onDone (std::move (done))
 {
-    body = std::make_unique<Body> (*this, k, unitName, presetName, std::move (taken));
+    body = std::make_unique<Body> (*this, k, unitName, presetName, std::move (nameUse));
     frame.setContent (body.get());
     frame.addFooterButton ("Cancel").onClick = [this] { cancel(); };
 

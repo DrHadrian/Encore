@@ -3,6 +3,8 @@
 
 #include "ui/kit/PedalEqCurve.h"
 
+#include "ui/kit/ClickFocus.h"
+
 #include "ui/kit/PedalEqFace.h"
 #include "ui/theme/EncoreFonts.h"
 #include "ui/theme/EncoreFxTheme.h"
@@ -60,9 +62,17 @@ class PedalEqCurve::Handle final : public juce::Component,
 public:
     Handle (PedalEqCurve& c, int i) : curve (c), index (i)
     {
-        setWantsKeyboardFocus (true);
+        clickFocus::allow (*this);   // a click selects it for the arrows (Adrian, 5 Dec)
         setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
         setTooltip ("Drag a point up or down" + dot() + "double-click for 0 dB");
+    }
+
+    ~Handle() override
+    {
+        // Going (a patch change rebuilds the panel) with the keys: hand them
+        // back to the show first, or no one would have them.
+        if (hasKeyboardFocus (false) || clickFocus::holder() == this)
+            clickFocus::release (*this);
     }
 
     bool isDragging() const noexcept { return dragging; }
@@ -87,6 +97,7 @@ public:
             return;
         }
 
+        clickFocus::take (*this);
         dragging = true;
         startDb = curve.points[(size_t) index].gainDb;
 
@@ -103,7 +114,7 @@ public:
             return;
 
         const auto pxPerDb = halfSpan / 15.0f * ((float) curve.getHeight() / designH);
-        set (PedalEqFace::catchValue (startDb - (float) e.getDistanceFromDragStartY() / pxPerDb));
+        set (PedalEqFace::dragWithCatch (startDb, (float) -e.getDistanceFromDragStartY(), pxPerDb));
     }
 
     void mouseUp (const juce::MouseEvent&) override
@@ -136,6 +147,18 @@ public:
         else if (key.isKeyCode (juce::KeyPress::pageUpKey))   set (db + 3.0f);
         else if (key.isKeyCode (juce::KeyPress::pageDownKey)) set (db - 3.0f);
         else if (key.isKeyCode (juce::KeyPress::deleteKey) || key.isKeyCode (juce::KeyPress::backspaceKey)) set (0.0f);
+        else if (key.isKeyCode (juce::KeyPress::leftKey) || key.isKeyCode (juce::KeyPress::rightKey))
+        {
+            // The neighbour point takes the selection (the keys stay off the set list).
+            const auto next = juce::jlimit (0, numPoints - 1, index + (key.isKeyCode (juce::KeyPress::leftKey) ? -1 : 1));
+
+            if (next != index && clickFocus::holder() == this)
+                clickFocus::take (*curve.handles[(size_t) next]);
+            else if (next != index)
+                curve.handles[(size_t) next]->grabKeyboardFocus();
+        }
+        else if (key.isKeyCode (juce::KeyPress::escapeKey) && clickFocus::holder() == this)
+            clickFocus::release (*this);
         else return false;
 
         return true;
@@ -404,7 +427,8 @@ void PedalEqCurve::paint (juce::Graphics& g)
         g.setColour (juce::Colour (colour).withMultipliedAlpha (alpha));
         g.fillEllipse (dotArea);
 
-        if (h.hasKeyboardFocus (false) && theme::focusRings::visible())
+        // Clicked or tabbed to: the ring says where the arrows go.
+        if (h.hasKeyboardFocus (false))
         {
             const auto ring = dotArea.expanded ((float) fx::size::focusRingGap + 1.0f);
             g.setColour (juce::Colour (theme::colour::accent));

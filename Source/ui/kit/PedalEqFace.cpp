@@ -3,6 +3,8 @@
 
 #include "ui/kit/PedalEqFace.h"
 
+#include "ui/kit/ClickFocus.h"
+
 #include "ui/kit/FxArt.h"
 #include "ui/theme/EncoreFxTheme.h"
 #include "ui/theme/EncoreTheme.h"
@@ -51,12 +53,20 @@ class PedalEqFace::Fader final : public juce::Component,
 public:
     Fader (PedalEqFace& f, int i) : face (f), index (i)
     {
-        setWantsKeyboardFocus (true);
+        clickFocus::allow (*this);   // a click selects it for the arrows (Adrian, 5 Dec)
         setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
         setTitle (faderName (index));
         setTooltip (faderName (index) + ". Drag (catches at 0 dB) " + dot() + " double-click for 0 dB " + dot()
                     + juce::String (juce::CharPointer_UTF8 (" \xe2\x86\x91 \xe2\x86\x93 0.5 dB, Shift 0.1 dB, Page up/down 3 dB, Delete 0 dB. "))
                     + "Right-click to assign an expression pedal");
+    }
+
+    ~Fader() override
+    {
+        // Going (a patch change rebuilds the panel) with the keys: hand them
+        // back to the show first, or no one would have them.
+        if (hasKeyboardFocus (false) || clickFocus::holder() == this)
+            clickFocus::release (*this);
     }
 
     bool isDragging() const noexcept { return dragging; }
@@ -74,6 +84,9 @@ public:
             return;
         }
 
+        if (face.mode == Mode::interactive)
+            clickFocus::take (*this);
+
         dragging = true;
         startDb = face.state.db[(size_t) index];
 
@@ -89,10 +102,9 @@ public:
             return;
 
         // Relative, as a real fader under the finger: the cap follows the
-        // drag, never jumps to the click. Face px per dB from the travel.
-        const auto pxPerDb = g7::faderHalfTravel / 15.0f;   // 2.17 face px per dB
-        const auto db = startDb - (float) e.getDistanceFromDragStartY() / face.scale / pxPerDb;
-        set (catchValue (db));
+        // drag, never jumps to the click; 0 dB holds it for a few pixels.
+        const auto pxPerDb = g7::faderHalfTravel / 15.0f * face.scale;   // screen px per dB (2.17 face px)
+        set (dragWithCatch (startDb, (float) -e.getDistanceFromDragStartY(), pxPerDb));
     }
 
     void mouseUp (const juce::MouseEvent&) override
@@ -124,6 +136,18 @@ public:
         else if (key.isKeyCode (juce::KeyPress::pageUpKey))   set (db + 3.0f);
         else if (key.isKeyCode (juce::KeyPress::pageDownKey)) set (db - 3.0f);
         else if (key.isKeyCode (juce::KeyPress::deleteKey) || key.isKeyCode (juce::KeyPress::backspaceKey)) set (0.0f);
+        else if (key.isKeyCode (juce::KeyPress::leftKey) || key.isKeyCode (juce::KeyPress::rightKey))
+        {
+            // The neighbour fader takes the selection (the keys stay off the set list).
+            const auto next = juce::jlimit (0, numFaders - 1, index + (key.isKeyCode (juce::KeyPress::leftKey) ? -1 : 1));
+
+            if (next != index && clickFocus::holder() == this)
+                clickFocus::take (*face.faders[(size_t) next]);
+            else if (next != index)
+                face.faders[(size_t) next]->grabKeyboardFocus();
+        }
+        else if (key.isKeyCode (juce::KeyPress::escapeKey) && clickFocus::holder() == this)
+            clickFocus::release (*this);
         else return false;
 
         return true;
@@ -511,6 +535,19 @@ float PedalEqFace::catchValue (float db) noexcept
     return std::abs (db) <= g7::catchDb ? 0.0f : db;
 }
 
+float PedalEqFace::dragWithCatch (float startDb, float dragUpPx, float pxPerDb) noexcept
+{
+    // Along the travel, 0 dB is a stretch catchPx long: a drag crossing it
+    // holds there for those pixels, then goes on where it left off.
+    const auto half = g7::catchPx * 0.5f;
+    const auto position = (startDb > 0.0f ? startDb * pxPerDb + half : startDb < 0.0f ? startDb * pxPerDb - half : 0.0f) + dragUpPx;
+
+    if (std::abs (position) <= half)
+        return 0.0f;
+
+    return (position > 0.0f ? position - half : position + half) / pxPerDb;
+}
+
 float PedalEqFace::faceYForDb (float db) noexcept
 {
     return g7::faderZeroY - juce::jlimit (-15.0f, 15.0f, db) / 15.0f * g7::faderHalfTravel;
@@ -759,15 +796,20 @@ void PedalEqFace::paint (juce::Graphics& g)
 
 void PedalEqFace::paintFocus (juce::Graphics& g) const
 {
-    if (mode != Mode::interactive || ! theme::focusRings::visible())
+    if (mode != Mode::interactive)
         return;
 
     g.setColour (juce::Colour (theme::colour::accent));
 
-    // Faders and the treadle: 2 face px, 1 px out (they scale with the face).
+    // Faders: 2 face px, 1 px out (they scale with the face). A fader has the
+    // keys only when it was clicked or tabbed to, so its ring shows either way:
+    // it says where the arrows go.
     for (int i = 0; i < numFaders; ++i)
         if (faders[(size_t) i]->hasKeyboardFocus (false))
             g.drawRect (toLocal (faderHit (i).expanded (2.0f)), 2.0f * scale);
+
+    if (! theme::focusRings::visible())
+        return;
 
     if (treadle->hasKeyboardFocus (false))
         g.drawRoundedRectangle (toLocal (treadlePlate.expanded (2.0f)), (treadlePlateRadius + 2.0f) * scale, 2.0f * scale);
