@@ -458,6 +458,8 @@ target_sources(EncoreUi PRIVATE
     Source/ui/kit/AmpArt.h
     Source/ui/kit/FxArt.cpp
     Source/ui/kit/FxArt.h
+    Source/ui/kit/ClickFocus.cpp
+    Source/ui/kit/ClickFocus.h
     Source/ui/kit/MenuHeader.cpp
     Source/ui/kit/MenuHeader.h
     Source/ui/kit/PedalEqFace.cpp

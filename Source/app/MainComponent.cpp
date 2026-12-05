@@ -7,6 +7,7 @@
 #include "engine/blocks/CabIrBlock.h"
 #include "engine/blocks/NamAmpBlock.h"
 #include "ui/kit/AmpTemplates.h"
+#include "ui/kit/ClickFocus.h"
 #include "engine/blocks/NoiseGateBlock.h"
 #include "engine/core/Realtime.h"
 #include "ui/theme/EncoreFonts.h"
@@ -48,7 +49,9 @@ namespace
     {
         for (auto* child : parent.getChildren())
         {
-            if (dynamic_cast<juce::TextEditor*> (child) == nullptr)
+            // Text fields, and the G7's faders and points (they take the keys
+            // from a click until Esc or a click elsewhere: kit::clickFocus).
+            if (dynamic_cast<juce::TextEditor*> (child) == nullptr && ! kit::clickFocus::isAllowed (*child))
             {
                 child->setWantsKeyboardFocus (false);
                 child->setMouseClickGrabsKeyboardFocus (false);
