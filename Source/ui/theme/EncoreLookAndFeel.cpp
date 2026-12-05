@@ -306,7 +306,9 @@ juce::Font EncoreLookAndFeel::getTextButtonFont (juce::TextButton& button, int b
 
 int EncoreLookAndFeel::getTextButtonWidthToFitText (juce::TextButton& b, int buttonHeight)
 {
-    const auto small = effectiveVariant (b) == Variant::small || buttonHeight <= size::buttonSmallHeight;
+    // The 7 px pad is the small variant's only (U1 audit): an 18 px button of
+    // another variant (the plugin's Turn back on) keeps the 10 px pad.
+    const auto small = effectiveVariant (b) == Variant::small;
     auto w = juce::roundToInt (textWidth (getTextButtonFont (b, buttonHeight), b.getButtonText()))
            + (small ? size::buttonSmallPadX : size::buttonPadX) * 2 + 2;
 

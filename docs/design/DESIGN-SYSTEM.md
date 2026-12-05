@@ -124,7 +124,7 @@ Height 44 (Edit, Layout) or 48 (Stage) + 1 px bottom line. Gradient `toolbarTop 
 - **Primary:** `primary*` gradient, border #0B3E86, white text (Done, NEXT, Go to fix buttons on problem lines).
 - **Danger text:** default button with #FF8A80 text, weight 700 (PANIC in the Edit toolbar).
 - **MUTED / LIVE:** MUTED = `muted*` gradient, border #6E120D, white 700 text; LIVE = default button, #FF8A80 text "Mute" on Stage / "LIVE" state per `MainComponent` (keep the app's words).
-- **Small:** 18 px high, 10.5–11 px text (Full list, Load amp…, Reset counters inside panes).
+- **Small:** 18 px high, 10.5–11 px text (Full list, Load amp…, Reset counters inside panes). Width: the text + 7 px a side + the border (`size::buttonSmallPadX`, Variant::small only; every other button pads 10, `size::buttonPadX`).
 - **Hover:** gradient 6 % lighter. **Disabled:** 45 % opacity. **Focus:** 2 px #4C8DF6 ring, 1 px outside the button (keyboard focus only).
 - **Icon button:** 20 × 20, transparent, icon 12 px #A9A9AF; hover fill #2E2E32 and icon #FFFFFF.
 - **Segmented control:** buttons joined in one rounded group (outer radius 6, border #0E0E10, 1 px dividers #0E0E10); selected segment uses the pressed look with white text. Mode switch segments 64 × 26 (Edit/Layout) or 72 × 30 (Stage); buffer-size segments 24 high.
