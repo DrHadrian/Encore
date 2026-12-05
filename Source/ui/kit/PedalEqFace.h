@@ -80,9 +80,6 @@ public:
     /** The names a fader goes by (accessible names, tooltips): "100 Hz" ... "Level". */
     static juce::String faderName (int index);
 
-    /** The 0 dB catch: within ±catchDb a drag lands on 0 (README, fx-g7-face.json). */
-    static float catchValue (float db) noexcept;
-
     /** A drag's value with the 0 dB catch (Adrian's rig test, 5 Dec: ±0.3 dB
         was too small to feel): crossing 0 dB, the value holds there for
         g7::catchPx screen px of travel. `dragUpPx` is the drag so far (up is

@@ -501,11 +501,6 @@ juce::String PedalEqFace::faderName (int index)
     return juce::isPositiveAndBelow (index, numFaders) ? juce::String (names[index]) : juce::String();
 }
 
-float PedalEqFace::catchValue (float db) noexcept
-{
-    return std::abs (db) <= g7::catchDb ? 0.0f : db;
-}
-
 float PedalEqFace::dragWithCatch (float startDb, float dragUpPx, float pxPerDb) noexcept
 {
     // Along the travel, 0 dB is a stretch catchPx long: a drag crossing it

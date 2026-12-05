@@ -248,9 +248,6 @@ public:
             std::vector<std::pair<int, float>> moves;
             face.onFaderMoved = [&] (int i, float db) { moves.push_back ({ i, db }); };
 
-            expectEquals (kit::PedalEqFace::catchValue (0.3f), 0.0f);
-            expectEquals (kit::PedalEqFace::catchValue (-0.29f), 0.0f);
-            expectEquals (kit::PedalEqFace::catchValue (0.31f), 0.31f);
             expectWithinAbsoluteError (kit::PedalEqFace::faceYForDb (15.0f), 52.44f, 0.01f);
             expectWithinAbsoluteError (kit::PedalEqFace::faceYForDb (-15.0f), 117.56f, 0.01f);
             expectWithinAbsoluteError (kit::PedalEqFace::dbForFaceY (85.0f), 0.0f, 1.0e-4f);
