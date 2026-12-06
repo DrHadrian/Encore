@@ -127,7 +127,7 @@ public:
             expectEquals (b.getAlpha(), a.getAlpha());
         }
 
-        beginTest ("The Add block menu: AMP & CAB, today's effects plain, FX UNITS by family with model names; nothing hidden in the real menu");
+        beginTest ("The Add block menu: AMP & CAB, today's effects plain, FX UNITS by family with model names; the Pedal EQ in the real menu");
         {
             // Every type, hidden ones too, to see the FX UNITS layout before the units are visible (target fx-add-block-menu).
             juce::PopupMenu menu;
@@ -166,7 +166,7 @@ public:
             for (const auto& t : getMenuBlockTypes())
                 expect (! t.hidden || isOfferedForRigTest (t), t.id);
 
-            // Only a rig-test build (never a release) offers the Pedal EQ before the rig test.
+            // The Pedal EQ passed its rig test (6 Dec 2026): every build offers it.
             const auto* g7Type = [] () -> const BlockType*
             {
                 for (const auto& t : getBlockTypes())
@@ -174,9 +174,8 @@ public:
                         return &t;
                 return nullptr;
             }();
-            expect (g7Type != nullptr && g7Type->hidden, "the Pedal EQ stays hidden until the rig test");
-            expect (g7Type != nullptr && isOfferedForRigTest (*g7Type) == isRigTestBuild());
-            logMessage (isRigTestBuild() ? "a rig-test build: the Pedal EQ is offered" : "not a rig-test build: the Pedal EQ isn't offered");
+            expect (g7Type != nullptr && ! g7Type->hidden, "the Pedal EQ is visible");
+            expect (g7Type != nullptr && ! isOfferedForRigTest (*g7Type), "nothing to offer it for");
 
             juce::PopupMenu real;
             ChainStrip::addBlockTypes (real, getMenuBlockTypes(), nullptr);
@@ -190,7 +189,8 @@ public:
             for (const auto& t : getMenuBlockTypes())
                 anyVisibleFx = anyVisibleFx || (t.family.isNotEmpty() && t.family != "Amp & cab");
 
-            expect (anyVisibleFx || fxHeaders == 0, "no FX UNITS header while every unit is hidden");
+            expect (anyVisibleFx, "the Pedal EQ");
+            expectEquals (fxHeaders, 2, "FX UNITS, then Filter & EQ");
         }
 
         beginTest ("The G7 face at 1.8 matches the targets' face (on, off, HOT, Q Wide, Input Pad and Boost, pressed)");

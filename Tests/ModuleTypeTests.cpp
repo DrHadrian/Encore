@@ -44,14 +44,14 @@ public:
             for (const auto& t : menu)
                 expect (! t.hidden || isOfferedForRigTest (t), t.id);
 
-            // The menu players see is what it was before the module base (a
-            // rig-test build adds the Pedal EQ, waiting for Adrian's rig test).
+            // The menu players see: today's blocks, then the FX Units that passed
+            // their rig test (the Pedal EQ, 6 Dec 2026).
             juce::StringArray ids;
 
             for (const auto& t : menu)
                 ids.add (t.id);
 
-            expectEquals (ids.joinIntoString (","), juce::String (isRigTestBuild() ? "nam,cab,gate,eq,delay,pedalEq" : "nam,cab,gate,eq,delay"));
+            expectEquals (ids.joinIntoString (","), juce::String ("nam,cab,gate,eq,delay,pedalEq"));
         }
 
         beginTest ("createBlock still makes a hidden type");
@@ -188,12 +188,11 @@ public:
 
     void runTest() override
     {
-        beginTest ("The Pedal EQ is hidden and a new module");
+        beginTest ("The Pedal EQ is visible (its rig test passed) and a new module");
         {
             const auto* type = HiddenBlockTypeTests::findType (getBlockTypes(), PedalEqBlock::typeId);
-            expect (type != nullptr && type->hidden && type->newModule);
-            // Offered only in a rig-test build (never a release), before the rig test passes.
-            expect ((HiddenBlockTypeTests::findType (getMenuBlockTypes(), PedalEqBlock::typeId) == nullptr) != isRigTestBuild());
+            expect (type != nullptr && ! type->hidden && type->newModule);
+            expect (HiddenBlockTypeTests::findType (getMenuBlockTypes(), PedalEqBlock::typeId) != nullptr, "in every build's menu");
 
             auto block = createBlock (PedalEqBlock::typeId);
             expect (block != nullptr && block->getTypeId() == PedalEqBlock::typeId);

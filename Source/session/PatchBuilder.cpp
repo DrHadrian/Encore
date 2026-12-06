@@ -29,7 +29,7 @@ const std::vector<BlockType>& getBlockTypes()
         { NoiseGateBlock::typeId, "Noise gate" },
         { EqBlock::typeId,        "EQ" },
         { DelayBlock::typeId,     "Delay" },
-        { PedalEqBlock::typeId,   "Pedal EQ", true, true, "Filter & EQ", "G7" },       // FX Unit, hidden until U1's rig test
+        { PedalEqBlock::typeId,   "Pedal EQ", false, true, "Filter & EQ", "G7" },      // FX Unit; visible since U1's rig test passed (6 Dec 2026)
         { PedalGateBlock::typeId, "Pedal Gate", true, true, "Dynamics", "S2" },        // FX Unit, hidden until U2 and the rig test
         { StudioGateBlock::typeId, "Studio Gate", true, true, "Dynamics", "X4" },      // FX Unit, hidden until U2 (then it takes over "gate")
         { StudioEqBlock::typeId,  "Studio EQ", true, true, "Filter & EQ", "Q24" },     // FX Unit, hidden until U3 (then it takes over "eq")
@@ -65,7 +65,17 @@ bool isRigTestBuild() noexcept
 bool isOfferedForRigTest (const BlockType& type) noexcept
 {
     // Units whose UI is done and waits for the rig test (BUILD-PLAN-MODULES §1).
-    return isRigTestBuild() && type.hidden && type.id == PedalEqBlock::typeId;
+    // None now: the Pedal EQ passed on 6 Dec 2026. Add the next unit's type id.
+    static const std::initializer_list<const char*> waitingForRigTest {};
+
+    if (! isRigTestBuild() || ! type.hidden)
+        return false;
+
+    for (const auto* id : waitingForRigTest)
+        if (type.id == id)
+            return true;
+
+    return false;
 }
 
 std::vector<BlockType> getMenuBlockTypes()
