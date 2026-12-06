@@ -14,6 +14,7 @@
 #include "engine/core/BackgroundJobs.h"
 #include "model/ShowFolder.h"
 #include "session/PatchBuilder.h"
+#include "session/PresetLibrary.h"
 
 namespace encore
 {
@@ -189,6 +190,58 @@ public:
 
     /** The pedal and its heel / toe values for a parameter, if one moves it. */
     std::optional<ExpressionAssignment> getExpressionAssignment (int blockIndex, const juce::String& paramId) const;
+
+    //== FX Unit presets (U1, docs/design/reference/fx-g7-README.md §5) =======
+    /** Every call below is one edit (one undo step later, UNDO-PLAN "FX
+        Units") on the active patch's block, heard at once, except the ones
+        that only change this computer's library (keep, delete: not show
+        edits). blockIndex as removeBlock's. A preset is referred to as
+        "factory:<id>" or "user:<name>". Message thread. */
+
+    /** The preset the block's playing set was picked from ("" = none). */
+    juce::String getBlockPreset (int blockIndex) const;
+
+    /** The block's id (BlockModel::id) at this index of the active patch, or ""
+        (a menu or dialog checks it's still the same block before it acts). */
+    juce::String getBlockId (int blockIndex) const;
+
+    /** Whether the block's preset parameters differ from its preset's values
+        by more than half a step (choices: at all). Worked out, never stored,
+        so a change set back by hand clears it. False with no preset. */
+    bool isPresetEdited (int blockIndex) const;
+
+    /** Picks a preset: its values on the block's preset parameters, the block
+        "picked from" it, and (a user preset) its copy in the show. A user
+        preset comes from this computer's library, or the show's copy when
+        the library doesn't have it. False if there's no such preset. */
+    bool pickPreset (int blockIndex, const juce::String& presetRef, const PresetLibrary& library);
+
+    /** Back to the picked preset's values (a user preset: the show's copy,
+        the version the block was picked from). */
+    bool backToPreset (int blockIndex);
+
+    /** Saves the block's preset parameters as a user preset of that name
+        (replacing one with the name), sets the block on it and copies it into
+        the show: "Save as new preset..." and "Save changes to ...". */
+    juce::Result savePreset (int blockIndex, const juce::String& name, PresetLibrary& library);
+
+    /** Renames a user preset on this computer and in the show's blocks and copy. */
+    juce::Result renamePreset (const juce::String& blockType, const juce::String& from, const juce::String& to, PresetLibrary& library);
+
+    /** "Keep ... on this computer": the show's copy written to the library. Not a show edit. */
+    juce::Result keepPresetOnComputer (const juce::String& blockType, const juce::String& name, PresetLibrary& library);
+
+    /** Deletes a user preset from this computer; patches keep their copy and
+        sound. Not a show edit (it can't be undone: the UI asks first). */
+    juce::Result deletePreset (const juce::String& blockType, const juce::String& name, PresetLibrary& library);
+
+    /** The show's copies of a block type's user presets (name -> values). */
+    std::map<juce::String, std::map<juce::String, float>> getShowPresets (const juce::String& blockType) const;
+
+    /** "Remove capture" (U1): the block lets go of its file (back to DSP
+        only) and the show forgets it, in one edit, so it doesn't come back
+        when the show reloads. False if the block can't play without it. */
+    bool removeBlockFile (int blockIndex);
 
     //== Amps built in the amp builder (design/AMP-BUILDER.md) =================
     const std::vector<AmpPreset>& getAmps() const noexcept { return show.amps; }

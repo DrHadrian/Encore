@@ -78,6 +78,13 @@ struct BlockModel
     juce::String state;                      // "plugin" blocks: the plugin's own settings, base64
     juce::String ampPreset;                  // "nam" blocks: the amp (ShowModel::amps) whose face it shows, by id ("" = none)
 
+    /** FX Units (U1, fx-g7-README §5): the preset the playing set (`params`)
+        was picked from, "factory:<id>" (FactoryPresets) or "user:<name>" (a
+        user preset; its values are copied into ShowModel::presets); "" = none.
+        Only which one: "(edited)" is worked out from the values, never stored.
+        Saved from schema 5. */
+    juce::String preset;
+
     /** References by name, apart from the float params (B2): what a block
         points at elsewhere. The gates use "keyInput" (an interface input, by
         name, as a patch names its input), "keyBlock" (an earlier block, by
@@ -93,6 +100,7 @@ struct BlockModel
     {
         std::map<juce::String, float> other;   // the set that isn't playing
         bool bPlaying = false;                 // params is set B (else A)
+        juce::String otherPreset;              // the preset the other set was picked from (as BlockModel::preset)
 
         bool isUsed() const noexcept { return ! other.empty(); }
         bool operator== (const Compare&) const = default;
@@ -237,6 +245,18 @@ struct ShowModel
     StageSettings stage;
 
     std::vector<AmpPreset> amps;             // amps built in the amp builder (amp blocks refer to them by id)
+
+    /** A copy of each user preset the show's FX Units use (U1, fx-g7-README
+        §5), so a show carried to another computer keeps its sound: block type
+        -> preset name -> parameter values. A preset leaves the table when no
+        block uses it any more (prunePresets). Saved from schema 5. */
+    std::map<juce::String, std::map<juce::String, std::map<juce::String, float>>> presets;
+
+    /** The show's copy of a user preset, or null. */
+    const std::map<juce::String, float>* findPreset (const juce::String& blockType, const juce::String& presetName) const;
+
+    /** Drops the preset copies no block (set A or B, any patch) uses. */
+    void prunePresets();
 
     const AmpPreset* findAmp (const juce::String& ampId) const;
 

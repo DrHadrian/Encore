@@ -194,6 +194,11 @@ public:
             onDone ("This block doesn't load files");
     }
 
+    /** Lets go of the loaded file: the block plays without it, as when it has
+        none (U1's "Remove capture": the G7 goes back to DSP only). False if
+        this block can't play without its file. */
+    virtual bool unloadFile() { return false; }
+
     /** The file currently in use, if any. */
     virtual juce::File getLoadedFile() const { return {}; }
 

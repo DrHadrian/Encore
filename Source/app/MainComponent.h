@@ -16,6 +16,7 @@
 #include "ui/JackStage.h"
 #include "ui/AmpBuilderView.h"
 #include "session/AmpLibrary.h"
+#include "session/PresetLibrary.h"
 #include "ui/BottomRow.h"
 #include "ui/RoutingView.h"
 #include "ui/kit/Fader.h"
@@ -234,6 +235,7 @@ private:
 
     // The amp builder (design/AMP-BUILDER.md, F8): over the whole area under the toolbar.
     std::unique_ptr<AmpLibrary> ampLibrary;
+    std::unique_ptr<PresetLibrary> presetLibrary;   // FX Unit user presets on this computer (U1)
     std::unique_ptr<AmpBuilderView> ampBuilder;
     int builderBlockIndex = -1;             // the amp block it builds for (-1: none)
     juce::String builderCaptureInfo;

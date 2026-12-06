@@ -23,6 +23,11 @@ namespace encore
       PARAMETERS   every continuous parameter: a bar, the exact value
                    (double-click to type one) and the pedal that moves it
       ASSIGNMENTS  the patch's stomp switches and expression pedals
+    An FX Unit (fx-g7-README §7) shows instead: "FX Unit · Pedal EQ · G7",
+    Preset (the header's menu), its choices as fields, Character (the
+    capture) with Load capture… and Remove, the setup choices, the stomp
+    switch; PARAMETERS with bars from zero, values "+6.0 dB" and the EXP and
+    HOT chips.
     It reads the block's atomics from the UI timer (refresh) and repaints
     only what changed. Message thread only. */
 class Inspector final : public kit::Pane
@@ -48,12 +53,19 @@ public:
     /** Plugin blocks: "Open plugin window...". */
     std::function<void()> onOpenPluginWindow;
 
+    /** FX Units: this computer's preset library (the Preset field's menu;
+        none: the field only shows the name), and Load capture… (the block
+        panel's chooser). */
+    void setPresetLibrary (PresetLibrary*);
+    std::function<void()> onLoadFile;
+
     void resized() override;
 
 private:
     class Content;
 
     ShowSession& session;
+    PresetLibrary* presetLibrary = nullptr;
     juce::Viewport viewport;
     std::unique_ptr<Content> content;
     kit::InfoList info;

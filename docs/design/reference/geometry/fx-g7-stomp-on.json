@@ -1,0 +1,13 @@
+{"size": [128, 188],
+ "note": "CSS px at 1x, relative to the picture. Board G7Parts. Stage stomp widget, Pedal EQ on: the mini curve (92 x 30) of its own setting.",
+ "elements": [
+  {"t": "div", "x": -31, "y": -235, "w": 1440, "h": 600, "bg": "rgb(22, 22, 24)"},
+  {"t": "section", "x": -7, "y": -9, "w": 640, "h": 202, "bg": "rgb(21, 21, 22)", "bgImage": "linear-gradient(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.55)), url(f3e9494706fe45f840aca497c45d24c9), none", "bgSize": "auto, 192px 192px, auto", "bgPos": "0% 0%, 0px 0px, 0% 0%", "border": "1px solid rgb(43, 46, 53)", "radius": "6px", "shadow": "rgba(0, 0, 0, 0.75) 0px 2px 8px 0px inset"},
+  {"t": "button", "x": 8, "y": 8, "w": 112, "h": 172, "label": "Stomp 2 · Pedal EQ on"},
+  {"t": "span", "x": 8, "y": 8, "w": 112, "h": 172, "bgImage": "linear-gradient(rgb(58, 36, 34), rgb(42, 28, 27))", "bgSize": "auto", "bgPos": "0% 0%", "border": "2px solid rgb(255, 59, 48)", "radius": "10px"},
+  {"t": "span", "x": 30.9, "y": 20, "w": 66.1, "h": 15, "text": "PEDAL EQ", "font": "12px 700", "color": "rgb(163, 163, 170)", "ls": "0.96px"},
+  {"t": "span", "x": 45, "y": 40, "w": 37.9, "h": 29, "text": "ON", "font": "24px 800", "color": "rgb(255, 255, 255)", "ls": "0.48px"},
+  {"t": "svg", "x": 18, "y": 74, "w": 92, "h": 25.3, "bg": "rgb(14, 14, 16)", "radius": "3px"},
+  {"t": "span", "x": 38.4, "y": 104.3, "w": 51.2, "h": 16, "text": "Stomp 2", "font": "13px 400", "color": "rgb(163, 163, 170)"},
+  {"t": "span", "x": 43, "y": 130.3, "w": 42, "h": 35.7, "bgImage": "linear-gradient(rgb(74, 74, 79), rgb(46, 46, 50))", "bgSize": "auto", "bgPos": "0% 0%", "border": "1px solid rgb(14, 14, 16)", "radius": "50%"}
+]}

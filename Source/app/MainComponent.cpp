@@ -7,6 +7,7 @@
 #include "engine/blocks/CabIrBlock.h"
 #include "engine/blocks/NamAmpBlock.h"
 #include "ui/kit/AmpTemplates.h"
+#include "ui/kit/ClickFocus.h"
 #include "engine/blocks/NoiseGateBlock.h"
 #include "engine/core/Realtime.h"
 #include "ui/theme/EncoreFonts.h"
@@ -48,7 +49,9 @@ namespace
     {
         for (auto* child : parent.getChildren())
         {
-            if (dynamic_cast<juce::TextEditor*> (child) == nullptr)
+            // Text fields, and the G7's faders and points (they take the keys
+            // from a click until Esc or a click elsewhere: kit::clickFocus).
+            if (dynamic_cast<juce::TextEditor*> (child) == nullptr && ! kit::clickFocus::isAllowed (*child))
             {
                 child->setWantsKeyboardFocus (false);
                 child->setMouseClickGrabsKeyboardFocus (false);
@@ -411,6 +414,13 @@ MainComponent::MainComponent (AppSettings& s, std::unique_ptr<juce::AudioIODevic
 
     // The amp builder (F8): this computer's amp library beside the settings.
     ampLibrary = std::make_unique<AmpLibrary> (settings.getFolder().getChildFile ("Amps"));
+    presetLibrary = std::make_unique<PresetLibrary> (settings.getFolder().getChildFile ("presets"));   // fx-g7-README §5
+    inspector->setPresetLibrary (presetLibrary.get());
+    inspector->onLoadFile = [this]
+    {
+        if (blockPanel != nullptr)
+            blockPanel->chooseFile();
+    };
     ampBuilder = std::make_unique<AmpBuilderView> (*session, *ampLibrary);
     ampBuilder->onClose = [this] { setAmpBuilderVisible (false); };
     ampBuilder->onSaved = [this] (const AmpPreset& saved)
@@ -806,6 +816,12 @@ void MainComponent::showSelectedBlock()
                     safe->session->setExpression (index, id, pedal);
             });
         };
+
+        // FX Units: Preset ▾, A | B and (the G7) Curve in the header.
+        if (presetLibrary != nullptr)
+            blockPanel->setFxUnit (*session, index, *presetLibrary,
+                                   [this] { return settings.getPedalEqCurveShown(); },
+                                   [this] (bool shown) { settings.setPedalEqCurveShown (shown); });
 
         // Behind the stage view: the panel is rebuilt whenever the patch
         // changes, also while the stage view is showing.

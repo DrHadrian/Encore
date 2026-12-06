@@ -48,6 +48,11 @@ public:
     bool getMixerViewOpen() const;
     void setMixerViewOpen (bool open);
 
+    /** FX Units (U1): the G7's response curve shown above the pedal in the
+        block stage (the header's Curve toggle). On until switched off. */
+    bool getPedalEqCurveShown() const;
+    void setPedalEqCurveShown (bool shown);
+
     float getMasterGainDecibels() const;
     void setMasterGainDecibels (float dB);
 

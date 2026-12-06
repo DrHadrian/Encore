@@ -9,6 +9,7 @@
 #include "ui/theme/EncoreLookAndFeel.h"
 #include "ui/theme/EncoreTheme.h"
 #include "engine/core/Realtime.h"
+#include "session/PatchBuilder.h"
 #include "session/PluginCatalog.h"
 #include "platform/SystemTuning.h"
 #include "ui/TouchGestures.h"
@@ -150,7 +151,9 @@ public:
         settings = std::make_unique<AppSettings>();
         eventlog::start (settings->getFolder().getChildFile ("Logs"), getApplicationVersion());
 
-        mainWindow = std::make_unique<MainWindow> (getApplicationName(), *settings);
+        // A rig-test build says so in its title (hidden FX Units are offered: never a release).
+        mainWindow = std::make_unique<MainWindow> (getApplicationName() + (isRigTestBuild() ? juce::String (" (rig test build)") : juce::String()),
+                                                   *settings);
     }
 
     void shutdown() override

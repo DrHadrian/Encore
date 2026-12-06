@@ -114,6 +114,12 @@ namespace
     }
 }
 
+void setLetterButton (juce::Button& b, bool isLetter)
+{
+    b.getProperties().set ("encoreLetter", isLetter);
+    b.repaint();
+}
+
 void setAmber (juce::Component& c, bool amber)
 {
     if (amber != isAmber (c))
@@ -280,6 +286,9 @@ juce::Font EncoreLookAndFeel::getTextButtonFont (juce::TextButton& button, int b
 {
     const auto v = effectiveVariant (button);
 
+    if ((bool) button.getProperties()["encoreLetter"])
+        return font (type::buttonSmallKey);
+
     if (v == Variant::small || buttonHeight <= size::buttonSmallHeight)
         return font (type::buttonSmall);
 
@@ -297,7 +306,11 @@ juce::Font EncoreLookAndFeel::getTextButtonFont (juce::TextButton& button, int b
 
 int EncoreLookAndFeel::getTextButtonWidthToFitText (juce::TextButton& b, int buttonHeight)
 {
-    auto w = juce::roundToInt (textWidth (getTextButtonFont (b, buttonHeight), b.getButtonText())) + size::buttonPadX * 2 + 2;
+    // The 7 px pad is the small variant's only (U1 audit): an 18 px button of
+    // another variant (the plugin's Turn back on) keeps the 10 px pad.
+    const auto small = effectiveVariant (b) == Variant::small;
+    auto w = juce::roundToInt (textWidth (getTextButtonFont (b, buttonHeight), b.getButtonText()))
+           + (small ? size::buttonSmallPadX : size::buttonPadX) * 2 + 2;
 
     if (const auto icon = buttonIcon (b))
         w += juce::roundToInt (std::get<1> (*icon) + iconGapOf (b));

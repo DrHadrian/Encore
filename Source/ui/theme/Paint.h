@@ -62,6 +62,13 @@ namespace paint
         component's bounds, it was cut down to four blue corners. */
     void focusRing (juce::Graphics&, juce::Rectangle<float> r, float radius, juce::Rectangle<float> room);
 
+    /** A focus ring drawn exactly where given (`r` is its centre line, `width`
+        its stroke): for controls whose ring scales with them (the G7's faders
+        and curve points). Shown after the keyboard, as focusRing; and always
+        while `selected`: a control holding the keys from a click
+        (kit::clickFocus, decision 0071), where the ring says where the arrows go. */
+    void focusRingAt (juce::Graphics&, juce::Rectangle<float> r, float radius, float width, bool selected);
+
     /** A tick (✓) or cross (✕) drawn as a path, in `r`. */
     void tick (juce::Graphics&, juce::Rectangle<float> r, juce::Colour, float thickness);
     void cross (juce::Graphics&, juce::Rectangle<float> r, juce::Colour, float thickness);

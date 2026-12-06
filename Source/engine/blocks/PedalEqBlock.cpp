@@ -44,7 +44,7 @@ std::span<const FactoryPreset> PedalEqBlock::getFactoryPresets() const noexcept
 
 bool PedalEqBlock::isPresetParameter (const Parameter& p) const noexcept
 {
-    // The face, not the setup.
+    // The face, not the setup; the supply is the sound too, so presets keep it.
     return &p != &quality && &p != &captureLevel && &p != &realClip;
 }
 
@@ -57,7 +57,9 @@ PedalEqBlock::PedalEqBlock()
       quality      (addParameter (Parameter::Spec::choice ("quality", "Quality", { "Live", "High", "Max" }, 0))),
       captureLevel (addParameter (Parameter::Spec::choice ("captureLevel", "Capture level", { "As captured", "Level-matched" },
                                                            (int) CaptureLevel::asCaptured))),
-      realClip     (addParameter (Parameter::Spec::choice ("realClip", "Real pedal clipping", { "Off", "On" }, (int) RealClip::off)))
+      realClip     (addParameter (Parameter::Spec::choice ("realClip", "Real pedal clipping", { "Off", "On" }, (int) RealClip::off))),
+      supply       (addParameter (Parameter::Spec::choice ("supply", "Supply", { "18 V", "9 V", "9 V dying battery", "Starved" },
+                                                           (int) Supply::nineVolt)))
 {
 }
 
@@ -72,6 +74,12 @@ std::array<Parameter*, PedalEqBlock::numBands> PedalEqBlock::addBands()
         made[b] = &addParameter (slider (bandIds[b], bandName (bandFrequencies[b])));
 
     return made;
+}
+
+float PedalEqBlock::supplyScaleFor (Supply setting) noexcept
+{
+    const auto index = juce::jlimit (0, (int) supplyShiftDb.size() - 1, (int) setting);
+    return juce::Decibels::decibelsToGain (supplyShiftDb[(size_t) index]);
 }
 
 float PedalEqBlock::inputGainFor (Input setting) noexcept
@@ -282,7 +290,7 @@ juce::String PedalEqBlock::getLoadedFileInfo() const
         info << ", " << juce::String (capture->sides[0]->getModelRate() / 1000.0, 1) << " kHz (converted)";
 
     if (const auto cpu = capture->getCpuLoadPerSide(); cpu > 0.0)
-        info << ", ~" << juce::String (cpu * 100.0, 1) << " % CPU per side";
+        info << ", ~" << juce::String (cpu * 100.0, 1) << "% CPU per side";   // as "0.6% CPU" in the header
 
     return info;
 }
@@ -293,6 +301,7 @@ void PedalEqBlock::prepareBlock (const ProcessSpec& spec)
     sampleRate = spec.sampleRate;
     qFade.prepare (maxChannels, spec.maxBlockSize, spec.sampleRate);
     inputGain.reset (spec.sampleRate, dsp::Crossfade::defaultSeconds);
+    supplyScale.reset (spec.sampleRate, dsp::Crossfade::defaultSeconds);
 
     oversampler.setQuality ((dsp::Quality) quality.getChoiceIndex());
     oversampler.prepare (maxChannels, spec.maxBlockSize, spec.sampleRate);
@@ -324,6 +333,8 @@ void PedalEqBlock::resetBlock() noexcept
 
     qFade.reset();
     inputGain.setCurrentAndTargetValue (inputGainFor ((Input) input.getChoiceIndex()));
+    supplyScale.setCurrentAndTargetValue (supplyScaleFor ((Supply) supply.getChoiceIndex()));
+    clipScaleFrom = clipScaleTo = supplyScale.getCurrentValue();
     captureFade.reset();
     captureGain.setCurrentAndTargetValue (captureLevel.getChoiceIndex() == (int) CaptureLevel::levelMatched
                                               && currentCapture != nullptr && ! currentCapture->isEmpty()
@@ -336,6 +347,14 @@ void PedalEqBlock::resetBlock() noexcept
     clipInPath.store (clipNeeded(), std::memory_order_relaxed);
     hotSamplesLeft = 0;
     hot.store (false, std::memory_order_relaxed);
+}
+
+bool PedalEqBlock::isClipHeard() const noexcept
+{
+    if (realClip.getChoiceIndex() == (int) RealClip::on || input.getChoiceIndex() == (int) Input::boost)
+        return true;
+
+    return std::any_of (bands.begin(), bands.end(), [] (const Parameter* b) { return b->getValue() > 0.0f; });
 }
 
 bool PedalEqBlock::clipNeeded() const noexcept
@@ -366,14 +385,19 @@ void PedalEqBlock::runClip (float* const* channels, int numChannels, int numSamp
     {
         auto worked = false;
 
+        // The supply: s * clip (x / s), s ramping across the block (1 at 9 V).
+        const auto step = length > 0 ? (clipScaleTo - clipScaleFrom) / (float) length : 0.0f;
+
         for (int ch = 0; ch < n; ++ch)
         {
             auto* x = up[ch];
 
             for (int i = 0; i < length; ++i)
             {
-                worked = worked || x[i] > positiveHot || x[i] < negativeHot;
-                x[i] = softClip.process (x[i]);
+                const auto scale = clipScaleFrom + step * (float) i;
+                const auto in = x[i] / scale;
+                worked = worked || in > positiveHot || in < negativeHot;
+                x[i] = softClip.process (in) * scale;
             }
         }
 
@@ -431,6 +455,11 @@ void PedalEqBlock::processClip (float* const* channels, int numChannels, int num
 {
     oversampler.setQuality ((dsp::Quality) juce::roundToInt (quality.skip (numSamples)));
     realClip.skip (numSamples);
+    supply.skip (numSamples);
+
+    supplyScale.setTargetValue (supplyScaleFor ((Supply) supply.getChoiceIndex()));
+    clipScaleFrom = supplyScale.getCurrentValue();
+    clipScaleTo = supplyScale.skip (numSamples);
 
     const auto want = clipNeeded();
     const auto active = isClipInPath();

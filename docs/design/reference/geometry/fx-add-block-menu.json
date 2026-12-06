@@ -1,0 +1,21 @@
+{"size": [246, 285],
+ "note": "CSS px at 1x, relative to the picture. Board G7Parts. Add block menu at U1: AMP & CAB; today's Noise gate, EQ, Delay as plain items until their FX Unit replaces them; FX UNITS with the families as sub-headers; Plugin last.",
+ "elements": [
+  {"t": "div", "x": -688, "y": -80, "w": 1440, "h": 600, "bg": "rgb(22, 22, 24)"},
+  {"t": "div", "x": 8, "y": 8, "w": 230, "h": 269, "bg": "rgba(35, 35, 39, 0.98)", "border": "1px solid rgb(10, 10, 11)", "radius": "10px", "shadow": "rgba(255, 255, 255, 0.06) 0px 0px 0px 1px inset, rgba(0, 0, 0, 0.6) 0px 12px 30px 0px", "label": "Add block", "role": "menu"},
+  {"t": "div", "x": 13, "y": 13, "w": 220, "h": 22, "text": "Amp & cab", "font": "10px 700", "color": "rgb(140, 140, 147)", "ls": "0.8px"},
+  {"t": "div", "x": 13, "y": 35, "w": 220, "h": 24, "text": "Amp (NAM)", "font": "12px 400", "color": "rgb(232, 232, 235)", "radius": "6px"},
+  {"t": "div", "x": 13, "y": 59, "w": 220, "h": 24, "text": "Cab (IR)", "font": "12px 400", "color": "rgb(232, 232, 235)", "radius": "6px"},
+  {"t": "div", "x": 19, "y": 87, "w": 208, "h": 1, "bg": "rgb(58, 58, 63)"},
+  {"t": "div", "x": 13, "y": 92, "w": 220, "h": 24, "text": "Noise gate", "font": "12px 400", "color": "rgb(232, 232, 235)", "radius": "6px"},
+  {"t": "div", "x": 13, "y": 116, "w": 220, "h": 24, "text": "EQ", "font": "12px 400", "color": "rgb(232, 232, 235)", "radius": "6px"},
+  {"t": "div", "x": 13, "y": 140, "w": 220, "h": 24, "text": "Delay", "font": "12px 400", "color": "rgb(232, 232, 235)", "radius": "6px"},
+  {"t": "div", "x": 19, "y": 168, "w": 208, "h": 1, "bg": "rgb(58, 58, 63)"},
+  {"t": "div", "x": 13, "y": 173, "w": 220, "h": 22, "text": "FX Units", "font": "10px 700", "color": "rgb(196, 196, 201)", "ls": "0.8px"},
+  {"t": "div", "x": 13, "y": 195, "w": 220, "h": 20, "text": "Filter & EQ", "font": "11px 600", "color": "rgb(140, 140, 147)"},
+  {"t": "div", "x": 13, "y": 215, "w": 220, "h": 24, "text": "Pedal EQ", "font": "12px 400", "color": "rgb(255, 255, 255)", "bg": "rgb(46, 98, 196)", "radius": "6px", "label": "FX Unit · 7-band graphic EQ pedal: 100 Hz to 6.4 kHz, ±15 dB, Q and Input switches"},
+  {"t": "span", "x": 192.6, "y": 220, "w": 30.4, "h": 14, "text": "G7", "font": "11px 400", "color": "rgb(238, 243, 253)"},
+  {"t": "div", "x": 19, "y": 243, "w": 208, "h": 1, "bg": "rgb(58, 58, 63)"},
+  {"t": "div", "x": 13, "y": 248, "w": 220, "h": 24, "text": "Plugin", "font": "12px 400", "color": "rgb(232, 232, 235)", "radius": "6px"},
+  {"t": "span", "x": 201.5, "y": 253, "w": 21.5, "h": 14, "text": "▸", "font": "11px 400", "color": "rgb(154, 154, 161)"}
+]}

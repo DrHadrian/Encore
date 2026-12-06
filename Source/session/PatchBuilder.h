@@ -28,13 +28,34 @@ struct BlockType
         is saved as schema 5, so an older Encore refuses the show instead of
         skipping the block (decision 0062; ShowModel::requiredSchemaVersion). */
     bool newModule = false;
+
+    /** Where the Add block menu puts it (U1, fx-g7-README §9): "Amp & cab"
+        under that header; an FX Unit's family ("Dynamics", "Filter & EQ",
+        "Modulation", "Ambience", "Drive", "Utility") under FX UNITS; ""
+        for today's effects, plain items with no header until their FX Unit
+        replaces them. */
+    juce::String family {};
+
+    /** An FX Unit's model name, shown on the menu item's right ("G7"). */
+    juce::String model {};
 };
+
+/** The FX Unit families in the Add block menu's order. */
+const juce::StringArray& getFxFamilies();
 
 /** Every type Encore can build, hidden ones included. */
 const std::vector<BlockType>& getBlockTypes();
 
 /** The types the Add block menu offers: getBlockTypes() without the hidden ones. */
 std::vector<BlockType> getMenuBlockTypes();
+
+/** A rig-test build (CMake ENCORE_RIG_TEST=ON, never a release): hidden FX
+    Units whose UI is built and waits for Adrian's rig test are in the Add
+    block menu (U1 step 9: the Pedal EQ). False in every other build. */
+bool isRigTestBuild() noexcept;
+
+/** Whether this hidden type is offered anyway in a rig-test build. */
+bool isOfferedForRigTest (const BlockType&) noexcept;
 
 /** A new block of the given type, or null if the type is unknown. */
 std::unique_ptr<Block> createBlock (const juce::String& typeId);

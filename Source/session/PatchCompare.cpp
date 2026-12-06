@@ -15,9 +15,13 @@ bool switchCompare (BlockModel& block)
         return false;
 
     if (! block.compare.isUsed())
-        block.compare.other = block.params;   // B starts as a copy of A
+    {
+        block.compare.other = block.params;   // B starts as a copy of A, picked from the same preset
+        block.compare.otherPreset = block.preset;
+    }
 
     std::swap (block.params, block.compare.other);
+    std::swap (block.preset, block.compare.otherPreset);   // each set keeps its own preset (U1)
     block.compare.bPlaying = ! block.compare.bPlaying;
     return true;
 }
@@ -28,15 +32,26 @@ bool copyCompare (BlockModel& block, bool aToB)
         return false;
 
     if (! block.compare.isUsed())
+    {
         block.compare.other = block.params;
+        block.compare.otherPreset = block.preset;
+    }
 
     auto& a = block.compare.bPlaying ? block.compare.other : block.params;
     auto& b = block.compare.bPlaying ? block.params : block.compare.other;
+    auto& aPreset = block.compare.bPlaying ? block.compare.otherPreset : block.preset;
+    auto& bPreset = block.compare.bPlaying ? block.preset : block.compare.otherPreset;
 
     if (aToB)
+    {
         b = a;
+        bPreset = aPreset;
+    }
     else
+    {
         a = b;
+        aPreset = bPreset;
+    }
 
     return true;
 }

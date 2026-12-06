@@ -1794,7 +1794,10 @@ void ShowSession::changed (bool showContentChanged)
     lastEdit = juce::Time::getCurrentTime();
 
     if (showContentChanged)
+    {
+        show.prunePresets();   // a user preset no block uses any more leaves the show (U1)
         sendChangeMessage();
+    }
 }
 
 void ShowSession::timerCallback()

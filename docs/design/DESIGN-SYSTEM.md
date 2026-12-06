@@ -124,7 +124,7 @@ Height 44 (Edit, Layout) or 48 (Stage) + 1 px bottom line. Gradient `toolbarTop 
 - **Primary:** `primary*` gradient, border #0B3E86, white text (Done, NEXT, Go to fix buttons on problem lines).
 - **Danger text:** default button with #FF8A80 text, weight 700 (PANIC in the Edit toolbar).
 - **MUTED / LIVE:** MUTED = `muted*` gradient, border #6E120D, white 700 text; LIVE = default button, #FF8A80 text "Mute" on Stage / "LIVE" state per `MainComponent` (keep the app's words).
-- **Small:** 18 px high, 10.5–11 px text (Full list, Load amp…, Reset counters inside panes).
+- **Small:** 18 px high, 10.5–11 px text (Full list, Load amp…, Reset counters inside panes). Width: the text + 7 px a side + the border (`size::buttonSmallPadX`, Variant::small only; every other button pads 10, `size::buttonPadX`).
 - **Hover:** gradient 6 % lighter. **Disabled:** 45 % opacity. **Focus:** 2 px #4C8DF6 ring, 1 px outside the button (keyboard focus only).
 - **Icon button:** 20 × 20, transparent, icon 12 px #A9A9AF; hover fill #2E2E32 and icon #FFFFFF.
 - **Segmented control:** buttons joined in one rounded group (outer radius 6, border #0E0E10, 1 px dividers #0E0E10); selected segment uses the pressed look with white text. Mode switch segments 64 × 26 (Edit/Layout) or 72 × 30 (Stage); buffer-size segments 24 high.
@@ -269,3 +269,27 @@ Real rendered gear comes later as its own feature. Until then every amp, cab and
 - Words for the running order come from `ShowSession::getWords()` (Set list / Cue list, song / cue). See `SCREENS.md` §1.
 - Uppercase is a style: store normal case, draw capitals.
 - Numbers: tabular, units with a space ("20.0 ms", "48.0 kHz", "−12.0 dB" with a real minus U+2212 in displays).
+
+
+## FX Units (Encore's own effects; added 3 Dec 2026, U1)
+
+Players see Encore's own effects as **FX Units** and their DSP as the **Encore Engine** (never "plugin" or "device"). Each unit is drawn from rendered art (`Resources/ui/fx/<unit>/`) with the live UI on top; tokens in `Source/ui/theme/EncoreFxTheme.h` (`theme::fx`), included only where FX Units are drawn. Every unit has four looks: the chain tile (84 px tall), the block stage in Edit, the inspector (272), the Stage stomp. **No control inside a control:** gear in a chain tile or on Stage is static; the tile owns the only click. Per unit: `docs/design/reference/fx-<unit>-README.md`.
+
+### Kit pieces
+- **`Pedal` kind `geq`** (the G7, Pedal EQ). Layers, bottom to top: shadow, body, print, slide switches, caps, LEDs, treadle frame (`fx-g7-README.md` §2, `geometry/fx-g7-face.json`). States: on, off (all but the shadow at brightness 0.55 / saturation 0.7, LEDs unlit), HOT (amber LED lit), treadle resting / pressed (frames by angle), Q Classic / Wide, Input Pad / Normal / Boost, a fader on an expression pedal (blue cap line). Drawn at 1.8 in the block stage (or smaller to fit, as the amp), 0.4 in the chain tile (with the tile treadle: G7 alone).
+- **Pedal curve** (the G7's EqCurve): a 600 × 104 well above the pedal; the response Input + bands + Level; 7 points (11 px dot, grab 26 px mouse / 44 px touch), white under the mouse and while dragged, EXP blue on an expression pedal; a readout while dragging ("800 Hz · +7.5 dB · EXP 2"); a drag crossing 0 dB holds there for 10 px (`fx::g7::catchPx`, the faders too); a click selects a point: ring 2 px accent 3 px out, shown from the click (`paint::focusRingAt`, selected; decision 0071). Shown or hidden by the block header's Curve button (per computer). The Studio EQ's grown EqCurve (bands, ghost, zoom, analyzer, piano) comes with U3.
+- **Mini-curve stomp**: the Stage stomp widget (label, ON/OFF, Stomp n, footswitch), 25 px taller, with a 92 × 30 curve of the EQ's own setting under the word (the response across 78 px); the curve at 45 % when off. Only for a unit alone on its stomp.
+- **A / B** (every FX Unit): in the block header, a segmented pair 46 × 20 with its border, letters 10.5 / 600 (`theme::setLetterButton`), after a steady 49 px CPU slot; the playing set pressed (kit "pressed"); hover +6 % (`state::hoverLighten`); right-click either for the menu Copy A to B · Copy B to A. Each is one undo step.
+- **Add block menu, FX UNITS**: AMP & CAB (header) · Amp (NAM) · Cab (IR) · separator · today's effects (Noise gate, EQ, Delay) as plain items, no header, until their FX Unit replaces them · separator · **FX UNITS** (header, `fx::colour::menuFxHeader`) · family sub-headers (20 px, 11 px 600, not caps, `fx::colour::menuSubHeader`, indented as items' text) with their units, model name on the right ("Pedal EQ  G7") · separator · Plugin ▸. Families: Dynamics · Filter & EQ · Modulation · Ambience · Drive · Utility (only those with a unit show). Needs a family per FX Unit type (today's menu is one flat list).
+- **Preset menu** (every FX Unit): from the block header's "Preset: <name> ▾" (pressed while open). Kit menu with section headers FACTORY · YOUR PRESETS (this computer, A–Z; "No presets saved yet" disabled when empty) · IN THIS SHOW (only presets this computer doesn't have); the picked one ticked; then the actions (Save as new preset…, Save changes to “X”, Back to “X”, Keep “X” on this computer; Rename “X”… and Delete “X”… after a separator when a user preset is picked). "(edited)" in the header while the face's values differ from the preset's. Dialogs (kit DialogFrame, 440 wide): Save preset, Replace preset, Rename preset, Delete preset (`fx-g7-README.md` §5).
+- **Expression assign**: the app's own knob menu (`BlockPanel::KnobMenu`) on a fader or curve point: the parameter's name as header, "Expression pedal (heel = min, toe = max) ▸" None · Expression 1–4.
+- **Type line** in the inspector: the first line under BLOCK, full width, 11.5 px textTertiary: "FX Unit · Pedal EQ · G7".
+- **HOT chip**: the existing amber chip (`chipAmberBg/Text`) next to a level in the inspector's Parameters, while a unit's clip works.
+- **Off**: no CPU text in the header or the inspector (as the app does for a disabled block).
+- **Click focus** (`kit::clickFocus`, decision 0071): a control that takes the keys only from a click and hands them back on Esc or a click elsewhere, never by Tab (the G7's faders and curve points). Its selection ring shows from the click.
+- **Question dialogs**: kit DialogFrame without its ✕ (`setCloseButtonShown (false)`, Cancel in the footer); `DialogOverlay::setTopFor (h)` keeps the top where an h-tall frame would be centred, so a growing error line pushes the frame down.
+- **Small art** (`kit::fxArt::halved`): a layer drawn below half size comes from a 2 × 2-averaged copy (cached), so the 0.4 chain tile doesn't alias.
+- **Tooltips on gear**: only in the block stage; gear inside a chain tile is drawn static and has none (the tile's own tooltip only).
+
+### Motion
+FX Units follow "repaint only on change". Live values (expression pedals, scenes, HOT, CPU) on the existing 30 Hz timer, no tweens. The one animation is the G7's treadle (55 ms down, 160 ms back), only while it moves (`fx-g7-README.md` §8).

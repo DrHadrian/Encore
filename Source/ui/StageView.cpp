@@ -6,7 +6,10 @@
 #include <limits>
 #include <optional>
 
+#include "engine/blocks/PedalEqBlock.h"
 #include "ui/ChainStrip.h"
+#include "ui/PedalEqCurveData.h"
+#include "ui/theme/EncoreFxTheme.h"
 #include "ui/kit/DropBox.h"
 #include "ui/kit/GearPlaceholder.h"
 #include "ui/kit/MuteButton.h"
@@ -19,6 +22,21 @@ namespace encore
 {
 
 using namespace theme;
+
+namespace
+{
+    /** A G7 alone on its stomp (fx-g7-stomp-on/-off, board G7Parts): the stomp
+        widget 25 px taller with the 92-wide mini curve under ON / OFF; the
+        label and the footswitch move down with it. */
+    namespace g7Stomp
+    {
+        constexpr int tileH = 172, wellTop = 66, wellH = 25, labelTop = 96, footTop = 122;
+        constexpr int insetX = 7, insetY = 4, curvePoints = 78;   // the response across 78 px of the 92
+
+        /** The height the footswitch is centred in (the board's 36 under a mini curve). */
+        constexpr int footRoom (bool mini) { return mini ? 36 : size::stompFootH; }
+    }
+}
 
 namespace
 {
@@ -316,6 +334,9 @@ public:
             g.fillEllipse (stomp.foot);
             g.setColour (paint::c (colour::stompFootEdge));
             g.drawEllipse (stomp.foot.reduced (0.5f), 1.0f);
+
+            if (! stomp.curve.empty())
+                paintMiniCurve (g, stomp);
         }
 
         for (auto& row : rowFills)
@@ -450,6 +471,7 @@ private:
         int permille = 0;          // pedal position, meter level (outputs: left)
         int permille2 = 0;         // outputs: the right channel
         juce::String sub;          // outputs: "1/2"
+        std::vector<float> curve;  // stomps: a G7's own response (its mini curve), else empty
         bool operator== (const Tile&) const = default;
     };
 
@@ -556,6 +578,9 @@ private:
                         Tile tile;
                         tile.number = n;
 
+                        const PedalEqBlock* g7 = nullptr;
+                        int blocksOnIt = 0;
+
                         for (auto& block : chain->getBlocks())
                         {
                             if (block->getStomp() != n)
@@ -567,7 +592,13 @@ private:
                                 tile.info.name << " + " << block->getName();
 
                             tile.on = tile.on || block->isEnabled();
+                            g7 = dynamic_cast<const PedalEqBlock*> (block.get());
+                            ++blocksOnIt;
                         }
+
+                        // A G7 alone on its stomp: the widget with its mini curve (fx-g7-stomp-on).
+                        if (g7 != nullptr && blocksOnIt == 1)
+                            tile.curve = pedalEqCurve::response (*g7, g7Stomp::curvePoints);
 
                         if (tile.info.name.isNotEmpty())
                         {
@@ -1201,22 +1232,39 @@ private:
         const auto left = b + (float) size::stompsX * s, right = W - b - (float) size::stompsRight * s;
         const auto bottom = H - b - (float) size::stompsBottom * s;
         const auto gapX = (float) size::stompsGap * s;
+        auto tallest = (float) size::stompTileH;
+
+        for (const auto& t : content.tiles)
+            if (! t.curve.empty())
+                tallest = (float) g7Stomp::tileH;
+
         auto p = k;
-        p = juce::jmin (p, (bottom - tagBottom() - gapX * 0.25f) / (float) size::stompTileH);
+        p = juce::jmin (p, (bottom - tagBottom() - gapX * 0.25f) / tallest);
         p = juce::jmin (p, (right - left - gapX * (float) (count - 1)) / ((float) size::stompTileW * (float) count));
         p = juce::jmax (0.05f, p);
-        const auto w = (float) size::stompTileW * p, h = (float) size::stompTileH * p;
+        const auto w = (float) size::stompTileW * p;
 
         for (int i = 0; i < count; ++i)
         {
             const auto& tile = content.tiles[(size_t) i];
+            const auto mini = ! tile.curve.empty();
+            const auto h = (float) (mini ? g7Stomp::tileH : size::stompTileH) * p;
             const juce::Rectangle<float> r (left + (float) i * (w + gapX), bottom - h, w, h);
             StompTile st;
             st.tile = r;
             st.on = tile.on;
             st.scale = p;
+            const auto footTop = mini ? g7Stomp::footTop : size::stompFootTop;
             st.foot = juce::Rectangle<float> ((float) size::stompFootW * p, (float) size::stompFootH * p)
-                          .withCentre ({ r.getCentreX(), r.getY() + ((float) size::stompFootTop + (float) size::stompFootH * 0.5f) * p });
+                          .withCentre ({ r.getCentreX(), r.getY() + ((float) footTop + (float) g7Stomp::footRoom (mini) * 0.5f) * p });
+
+            if (mini)
+            {
+                st.well = juce::Rectangle<float> ((float) fx::size::miniCurveW * p, (float) g7Stomp::wellH * p)
+                              .withPosition (r.getCentreX() - (float) fx::size::miniCurveW * p * 0.5f, r.getY() + (float) g7Stomp::wellTop * p);
+                st.curve = tile.curve;
+            }
+
             stompTiles.push_back (st);
 
             const auto textW = w - 8.0f * p;
@@ -1231,7 +1279,7 @@ private:
             };
             line (name, nameFont, colour::textTertiary, size::stompNameTop);
             line (tile.on ? "ON" : "OFF", stateFont, tile.on ? colour::textStrong : colour::textDim, size::stompStateTop);
-            line ("Stomp " + juce::String (tile.number), labelFont, colour::textTertiary, size::stompLabelTop);
+            line ("Stomp " + juce::String (tile.number), labelFont, colour::textTertiary, mini ? g7Stomp::labelTop : size::stompLabelTop);
             hits.push_back ({ r, tile.number });
         }
     }
@@ -1511,7 +1559,43 @@ private:
     juce::Rectangle<float> tagBox;
     juce::Font tagFont { juce::FontOptions() };
 
-    struct StompTile { juce::Rectangle<float> tile, foot; bool on = false; float scale = 1.0f; };
+    struct StompTile
+    {
+        juce::Rectangle<float> tile, foot, well;   // well: a G7's mini curve (else empty)
+        bool on = false;
+        float scale = 1.0f;
+        std::vector<float> curve;
+    };
+    /** A G7's mini curve (fx-g7-stomp-on): the well, the 0 dB line and the
+        response, 20 Hz to 20 kHz across the well less 7 px a side, ±15 dB to
+        4 px from its edges; the whole at 45 % while the stomp is off. */
+    static void paintMiniCurve (juce::Graphics& g, const StompTile& stomp)
+    {
+        const auto p = stomp.scale;
+        const auto alpha = stomp.on ? 1.0f : fx::colour::offCurveAlpha;
+        const auto& well = stomp.well;
+        g.setColour (paint::c (fx::colour::miniCurveWell).withMultipliedAlpha (alpha));
+        g.fillRoundedRectangle (well, 3.0f * p);
+
+        const auto x0 = well.getX() + (float) g7Stomp::insetX * p, x1 = well.getRight() - (float) g7Stomp::insetX * p;
+        const auto mid = well.getCentreY(), half = well.getHeight() * 0.5f - (float) g7Stomp::insetY * p;
+        g.setColour (paint::c (fx::colour::miniCurveZero).withMultipliedAlpha (alpha));
+        g.fillRect (juce::Rectangle<float> (x0, mid - 0.5f * p, x1 - x0, p));
+
+        juce::Path line;
+        const auto n = (int) stomp.curve.size();
+
+        for (int i = 0; i < n; ++i)
+        {
+            const auto x = x0 + (x1 - x0) * (float) i / (float) juce::jmax (1, n - 1);
+            const auto y = mid - juce::jlimit (-1.0f, 1.0f, stomp.curve[(size_t) i] / fx::g7::curveRangeDb) * half;
+            i == 0 ? line.startNewSubPath (x, y) : line.lineTo (x, y);
+        }
+
+        g.setColour (paint::c (fx::colour::miniCurveLine).withMultipliedAlpha (alpha));
+        g.strokePath (line, juce::PathStrokeType (1.6f * p, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+
     std::vector<StompTile> stompTiles;   // the Stomp switches widget's lit tiles
     juce::OwnedArray<kit::MuteButton> mutes;   // the Outputs widget's Mute / MUTED
     std::unique_ptr<TunerDisplay> tuner;

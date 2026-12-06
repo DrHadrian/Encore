@@ -125,6 +125,15 @@ void focusRing (juce::Graphics& g, juce::Rectangle<float> r, float radius, juce:
         g.drawRoundedRectangle (r.reduced (width * 0.5f), juce::jmax (0.0f, radius - width * 0.5f), width);
 }
 
+void focusRingAt (juce::Graphics& g, juce::Rectangle<float> r, float radius, float width, bool selected)
+{
+    if (! selected && ! focusRings::visible())
+        return;
+
+    g.setColour (c (colour::accent));
+    g.drawRoundedRectangle (r, radius, width);
+}
+
 void tick (juce::Graphics& g, juce::Rectangle<float> r, juce::Colour colourToUse, float thickness)
 {
     juce::Path p;

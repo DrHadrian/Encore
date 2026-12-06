@@ -54,6 +54,10 @@ public:
 
     std::function<void()> onClose;
 
+    /** Hides the ✕ (small question dialogs whose footer has Cancel: the FX
+        preset dialogs). Escape still calls onClose. */
+    void setCloseButtonShown (bool);
+
     void paint (juce::Graphics&) override;
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override;
@@ -92,6 +96,12 @@ public:
     /** Where the frame goes: its size centred, shrunk to fit small windows. */
     juce::Rectangle<int> getFrameBounds() const;
 
+    /** Keeps the frame's top where a frame this tall would be centred, so a
+        dialog that grows (an error line under a field) grows downwards
+        instead of jumping (the FX preset dialogs: 220, top 340 in 1440 x 900).
+        0 = centred (the default). */
+    void setTopFor (int referenceHeight);
+
     void paint (juce::Graphics&) override;
     void resized() override;
 
@@ -102,6 +112,7 @@ public:
 private:
     DialogFrame& frame;
     const juce::Rectangle<int> wantedSize;
+    int topFor = 0;
     juce::Image shadow;
     float shadowScale = 0.0f;
     juce::Rectangle<int> shadowFor;

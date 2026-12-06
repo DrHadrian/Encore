@@ -406,6 +406,7 @@ namespace size
     constexpr int buttonSmallHeight = 18;    // "Full list", "Load amp...", "Reset counters" in panes
     constexpr int buttonRadius      = 5;
     constexpr int buttonPadX        = 10;
+    constexpr int buttonSmallPadX   = 7;     // small buttons: text + 7 + 7 + the border (every target: Full list 50.8, Curve 46.3)
     constexpr int buttonCompactPadX = 4;          // option grids (amp builder): text 4 px in, one line (board: padding 0 4, nowrap)
     constexpr float buttonCompactMinSqueeze = 0.85f;   // and squeezed this far before it is cut
     constexpr int toolbarButtonH    = 26;    // segmented mode switch in Edit/Layout
@@ -739,6 +740,7 @@ namespace type
     // Added while building the design in JUCE (values read from the boards)
     constexpr Style paneHeaderNote  { 10.0f, Weight::medium };              // "6.9% CPU", "value · pedal"
     constexpr Style buttonSmall     { 10.5f, Weight::medium };              // 18 px pane buttons
+    constexpr Style buttonSmallKey  { 10.5f, Weight::semibold };            // a one-letter small button: A | B (fx-ab)
     constexpr Style buttonBold      { 12.0f, Weight::bold };                // PANIC, MUTED, Mute
     constexpr Style lcdValueStage   { 16.0f, Weight::semibold, 0.0f, false, true };
     constexpr Style lcdLabelStage   {  9.0f, Weight::semibold };
@@ -910,5 +912,6 @@ namespace motion
 
 // The amp faces' and the amp builder's tokens (theme::amp) are in EncoreAmpTheme.h:
 // only the files that draw amps include it, so tuning an amp doesn't rebuild the whole UI.
+// The FX Units' tokens (theme::fx) are in EncoreFxTheme.h, the same way.
 
 } // namespace encore::theme

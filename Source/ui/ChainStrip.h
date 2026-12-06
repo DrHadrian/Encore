@@ -8,6 +8,7 @@
 #include "engine/core/Chain.h"
 #include "session/ShowSession.h"
 #include "ui/kit/GearPlaceholder.h"
+#include "ui/kit/PedalEqFace.h"
 #include "ui/kit/UtilityTile.h"
 #include "ui/kit/Pane.h"
 
@@ -65,6 +66,15 @@ public:
     /** The Add block menu (the "+" tile, Insert before / after): block
         types, then Plugin ▸ makers ▸ plugins, Find plugins... */
     juce::PopupMenu blockTypeMenu (int insertAt, int lane = 0);
+
+    /** The Add block menu's block types (U1, fx-g7-README §9): AMP & CAB,
+        today's effects as plain items, then FX UNITS by family with the
+        model name on the right. `types` is getMenuBlockTypes() in the app
+        (hidden ones left out); tests pass all of them. Message thread. */
+    static void addBlockTypes (juce::PopupMenu&, const std::vector<BlockType>& types,
+                               std::function<void (const juce::String&)> onPick);
+
+    static constexpr int addMenuMinWidth = 220;   // fx-add-block-menu: room for the model names
     juce::Rectangle<int> getAddTileBounds() const noexcept { return addTile; }
 
 private:
@@ -73,6 +83,7 @@ private:
     {
         std::unique_ptr<kit::GearPlaceholder> gear;
         std::unique_ptr<kit::UtilityTile> utility;
+        std::unique_ptr<kit::PedalEqFace> g7;   // the G7: its still face at 0.4 over the (hidden) placeholder
 
         juce::Component& component() const { return gear != nullptr ? static_cast<juce::Component&> (*gear) : *utility; }
     };

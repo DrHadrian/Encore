@@ -24,18 +24,24 @@ namespace encore
 const std::vector<BlockType>& getBlockTypes()
 {
     static const std::vector<BlockType> types {
-        { NamAmpBlock::typeId,    "Amp (NAM)" },
-        { CabIrBlock::typeId,     "Cab (IR)" },
+        { NamAmpBlock::typeId,    "Amp (NAM)", false, false, "Amp & cab" },
+        { CabIrBlock::typeId,     "Cab (IR)", false, false, "Amp & cab" },
         { NoiseGateBlock::typeId, "Noise gate" },
         { EqBlock::typeId,        "EQ" },
         { DelayBlock::typeId,     "Delay" },
-        { PedalEqBlock::typeId,   "Pedal EQ", true, true },   // FX Unit, hidden until U1 and the rig test
-        { PedalGateBlock::typeId, "Pedal Gate", true, true }, // FX Unit, hidden until U2 and the rig test
-        { StudioGateBlock::typeId, "Studio Gate", true, true }, // FX Unit, hidden until U2 (then it takes over "gate")
-        { StudioEqBlock::typeId,  "Studio EQ", true, true },  // FX Unit, hidden until U3 (then it takes over "eq")
-        { EngineProbeBlock::typeId, "Engine probe", true, true },
+        { PedalEqBlock::typeId,   "Pedal EQ", false, true, "Filter & EQ", "G7" },      // FX Unit; visible since U1's rig test passed (6 Dec 2026)
+        { PedalGateBlock::typeId, "Pedal Gate", true, true, "Dynamics", "S2" },        // FX Unit, hidden until U2 and the rig test
+        { StudioGateBlock::typeId, "Studio Gate", true, true, "Dynamics", "X4" },      // FX Unit, hidden until U2 (then it takes over "gate")
+        { StudioEqBlock::typeId,  "Studio EQ", true, true, "Filter & EQ", "Q24" },     // FX Unit, hidden until U3 (then it takes over "eq")
+        { EngineProbeBlock::typeId, "Engine probe", true, true, "Utility" },
     };
     return types;
+}
+
+const juce::StringArray& getFxFamilies()
+{
+    static const juce::StringArray families { "Dynamics", "Filter & EQ", "Modulation", "Ambience", "Drive", "Utility" };
+    return families;
 }
 
 bool isNewModuleBlockType (const juce::String& blockType)
@@ -47,12 +53,37 @@ bool isNewModuleBlockType (const juce::String& blockType)
     return false;
 }
 
+bool isRigTestBuild() noexcept
+{
+   #if ENCORE_RIG_TEST
+    return true;
+   #else
+    return false;
+   #endif
+}
+
+bool isOfferedForRigTest (const BlockType& type) noexcept
+{
+    // Units whose UI is done and waits for the rig test (BUILD-PLAN-MODULES §1).
+    // None now: the Pedal EQ passed on 6 Dec 2026. Add the next unit's type id.
+    static const std::initializer_list<const char*> waitingForRigTest {};
+
+    if (! isRigTestBuild() || ! type.hidden)
+        return false;
+
+    for (const auto* id : waitingForRigTest)
+        if (type.id == id)
+            return true;
+
+    return false;
+}
+
 std::vector<BlockType> getMenuBlockTypes()
 {
     std::vector<BlockType> menu;
 
     for (const auto& type : getBlockTypes())
-        if (! type.hidden)
+        if (! type.hidden || isOfferedForRigTest (type))
             menu.push_back (type);
 
     return menu;
@@ -245,6 +276,7 @@ void captureChain (const Chain& chain, PatchModel& patch, const ShowFolder& fold
             model.expression = previous->expression;   // not represented live: carry it over
             model.ampPreset = previous->ampPreset;     // (the amp's face, likewise)
             model.compare = previous->compare;         // (A / B's other set and which plays, likewise)
+            model.preset = previous->preset;           // (the preset it was picked from, likewise: U1)
         }
 
         if (auto* plugin = dynamic_cast<PluginBlock*> (block.get()))

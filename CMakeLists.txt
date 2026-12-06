@@ -259,6 +259,9 @@ target_sources(EncoreEngine PRIVATE
     Source/platform/SystemTuning.h
     Source/session/AmpLibrary.cpp
     Source/session/AmpLibrary.h
+    Source/session/PresetLibrary.cpp
+    Source/session/PresetLibrary.h
+    Source/session/ShowSessionPresets.cpp
     Source/session/OfflineRender.cpp
     Source/session/OfflineRender.h
     Source/session/PatchBuilder.cpp
@@ -277,6 +280,16 @@ target_sources(EncoreEngine PRIVATE
 
 target_include_directories(EncoreEngine PUBLIC Source)
 target_link_libraries(EncoreEngine PUBLIC EncoreJuce nam_core)   # (their usage; the programs link their objects)
+
+# A rig-test build for Adrian (BUILD-PLAN-MODULES §1): hidden FX Units whose UI
+# is done are in the Add block menu, and the window title says so. Never a
+# release: off by default, and CI turns it on only when a run asks for it.
+option(ENCORE_RIG_TEST "Rig-test build: offer the hidden FX Units waiting for the rig test (never a release)" OFF)
+
+if(ENCORE_RIG_TEST)
+    message(WARNING "ENCORE_RIG_TEST is ON: hidden FX Units are offered. A rig-test build, never a release.")
+    target_compile_definitions(EncoreEngine PRIVATE ENCORE_RIG_TEST=1)
+endif()
 
 # ------------------------------------------------------------------------------
 # The app
@@ -352,6 +365,28 @@ juce_add_binary_data(EncoreAmpArt
     NAMESPACE EncoreAmpArt
     SOURCES "${ENCORE_AMP_ZIP}" Resources/amps/amp-templates.json)
 
+# The FX Units' art (docs/design/reference/fx-*-README.md §2): RGBA PNG layers at 4x
+# of each face's px (Resources/ui/fx/<unit>/, rendered by docs/design/textures/
+# render_pedal_*_layers.py). One zip in the binary data, as the amp art (one
+# large compile instead of many); kit::fxArt loads them lazily on the message thread.
+file(GLOB ENCORE_FX_ART RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/Resources/ui" CONFIGURE_DEPENDS
+     "${CMAKE_CURRENT_SOURCE_DIR}/Resources/ui/fx/*/*.png")
+list(SORT ENCORE_FX_ART)
+list(TRANSFORM ENCORE_FX_ART PREPEND "${CMAKE_CURRENT_SOURCE_DIR}/Resources/ui/" OUTPUT_VARIABLE ENCORE_FX_ART_FILES)
+set(ENCORE_FX_ZIP "${CMAKE_CURRENT_BINARY_DIR}/fx-art/fx-art.zip")
+add_custom_command(
+    OUTPUT "${ENCORE_FX_ZIP}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/fx-art"
+    COMMAND "${CMAKE_COMMAND}" -E tar cf "${ENCORE_FX_ZIP}" --format=zip --mtime=2026-01-01 ${ENCORE_FX_ART}
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/Resources/ui"
+    DEPENDS ${ENCORE_FX_ART_FILES}
+    COMMENT "Packing the FX Units' art (${CMAKE_CURRENT_BINARY_DIR}/fx-art/fx-art.zip)"
+    VERBATIM)
+juce_add_binary_data(EncoreFxArt
+    HEADER_NAME EncoreFxArt.h
+    NAMESPACE EncoreFxArt
+    SOURCES "${ENCORE_FX_ZIP}")
+
 # The UI's look (theme) and kit: shared by the app and the UI snapshot tests.
 add_library(EncoreUi OBJECT)
 target_sources(EncoreUi PRIVATE
@@ -361,6 +396,7 @@ target_sources(EncoreUi PRIVATE
     Source/ui/theme/EncoreLookAndFeel.h
     Source/ui/theme/EncoreTheme.h
     Source/ui/theme/EncoreAmpTheme.h
+    Source/ui/theme/EncoreFxTheme.h
     Source/ui/theme/Icons.cpp
     Source/ui/theme/Icons.h
     Source/ui/theme/FocusRings.cpp
@@ -420,6 +456,22 @@ target_sources(EncoreUi PRIVATE
     Source/ui/kit/DragImage.h
     Source/ui/kit/AmpArt.cpp
     Source/ui/kit/AmpArt.h
+    Source/ui/kit/FxArt.cpp
+    Source/ui/kit/FxArt.h
+    Source/ui/kit/ClickFocus.cpp
+    Source/ui/kit/ClickFocus.h
+    Source/ui/kit/MenuHeader.cpp
+    Source/ui/kit/MenuHeader.h
+    Source/ui/kit/PedalEqFace.cpp
+    Source/ui/kit/PedalEqFace.h
+    Source/ui/kit/PedalEqCurve.cpp
+    Source/ui/kit/PedalEqCurve.h
+    Source/ui/PedalEqCurveData.cpp
+    Source/ui/PedalEqCurveData.h
+    Source/ui/PedalEqStage.cpp
+    Source/ui/PedalEqStage.h
+    Source/ui/FxPresets.cpp
+    Source/ui/FxPresets.h
     Source/ui/kit/AmpFace.cpp
     Source/ui/kit/AmpFace.h
     Source/ui/kit/AmpTemplates.cpp
@@ -496,7 +548,7 @@ target_sources(EncoreUi PRIVATE
     Source/ui/PluginWindow.h
     Source/ui/SetList.cpp
     Source/ui/SetList.h)
-target_link_libraries(EncoreUi PUBLIC EncoreEngine EncoreUiAssets EncoreAmpArt)
+target_link_libraries(EncoreUi PUBLIC EncoreEngine EncoreUiAssets EncoreAmpArt EncoreFxArt)
 # The two-finger right click needs JUCE's touch filter (cmake/PatchJuceTouch.cmake).
 if(ENCORE_JUCE_TOUCH_FILTER)
     target_compile_definitions(EncoreUi PRIVATE ENCORE_JUCE_TOUCH_FILTER=1)
@@ -646,6 +698,9 @@ if(ENCORE_BUILD_TESTS)
         Tests/KitGallery.h
         Tests/UiSnapshot.h
         Tests/UiSnapshotTests.cpp
+        Tests/PedalEqUiTests.cpp
+        Tests/PedalEqStageTests.cpp
+        Tests/FxPresetTests.cpp
         Tests/MenuWindowTests.cpp
         Tests/ScreenCapture.cpp
         Tests/ScreenCapture.h
