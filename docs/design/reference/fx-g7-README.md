@@ -161,7 +161,7 @@ The actions depend on what's picked:
 
 **"(edited)":**
 - The header shows "Preset: Mid push (edited)" while the block's preset parameters don't equal the preset's values.
-- The preset parameters are the face: the seven bands, Level, Q, Input. The setup isn't (Quality, Capture level, Real pedal clipping), as for the factory presets.
+- The preset parameters are the face: the seven bands, Level, Q, Input, and Supply (added in the build: the supply is the sound too). The setup isn't (Quality, Capture level, Real pedal clipping), as for the factory presets. A factory preset sets Supply back to 9 V.
 - Equal means within half a step (0.05 dB for the faders; choices exactly). It's worked out from the values, never stored, so undoing a change back to the preset's value clears it.
 
 **The show must store the picked preset; today it can't.** `BlockModel` holds only `params`, `expression`, `refs` and `compare`, so the build adds:
@@ -232,6 +232,7 @@ The code's words where the code has them; the others are the board's (approved) 
 | Inspector | Load capture… · Remove (icon ×) | Remove: back to DSP only | |
 | Inspector | Capture level: As captured / Level-matched (greyed when DSP only) | As captured: the capture's own level. Level-matched: as loud out as in (measured with noise at −18 dBFS when it loads) | |
 | Inspector | Real pedal clipping: Off / On | On: the 9 V clip is always in the path, so a hot input clips like a real pedal. Off: only when a slider is above 0 dB or Input is Boost | |
+| Inspector | Supply: 18 V / 9 V / 9 V dying battery / Starved (added in the build, Adrian 5 Dec, tried in the rig test; under Real pedal clipping) | Where the 9 V clip bites: 18 V clean, 9 V as the pedal, 9 V dying battery breaks up 6 dB sooner, Starved 12 dB sooner. Only where the clip is in the path (Boost, a slider up, or Real pedal clipping On). Saved in presets. Greyed (with its label) while the clip isn't in the path: "Supply has no effect now: the clip is in the path only with Input on Boost, a slider above 0 dB, or Real pedal clipping On" | |
 | Inspector | Quality: Live / High / Max (code) | Oversampling of the 9 V clip: Live 2×, High 4×, Max 8× | |
 | Inspector | Stomp switch: None · Stomp 1 … 8 (code: ChainStrip) | | |
 | Inspector | PARAMETERS · value · pedal; rows 100 Hz … 6.4 kHz, Level; values "+6.0 dB", "−1.0 dB", "0.0 dB" (sign, one decimal, U+2212) | | |
@@ -259,6 +260,7 @@ The code's words where the code has them; the others are the board's (approved) 
 - Remove capture (Crunch · G7)
 - Set Capture level to Level-matched (Crunch · G7)
 - Set Real pedal clipping to On (Crunch · G7)
+- Set Supply to Starved (Crunch · G7)
 - Set Quality to High (Crunch · G7)
 - Set 800 Hz to Expression 2 (Crunch · G7) (Proposed)
 - Turn off (Crunch · G7), and Turn on
@@ -316,6 +318,22 @@ Colours: the existing chips are reused (amber for NOT HERE and HOT, EXP, OFF), p
 15. **Presets only in this show get their own section "In this show"**, with Keep “X” on this computer.
 16. **Deleting a preset leaves the patches' sound alone:** they keep their copy in the show.
 17. **Remove capture is in:** it clears the file in the show and unloads; one undo step.
+
+## 10a. Changed in the build (U1, 3–6 Dec; decision 0071)
+
+What the app does where it differs from the targets and the words above. The targets weren't redrawn; the tests compare around the differences.
+
+- **Supply** (Adrian, 5 Dec; the rig test kept it): a fourth clip setting in the inspector, under Real pedal clipping (words in §7). It scales the 9 V clip (`s · clip(x / s)`: +6, 0, −6, −12 dB), ramped over 10 ms, so the HOT threshold moves with it. It's a preset parameter; factory presets play on 9 V. Greyed while the clip isn't in the path (the U1 audit, Adrian 5 Dec). Every inspector target below the Supply row sits 28 px lower.
+- **The 0 dB catch:** a drag crossing 0 dB holds there for **10 screen px** (`theme::fx::g7::catchPx`), faders and curve points alike (rig test 5 Dec: ±0.3 dB, `fx-g7-face.json` `catchAt0dB`, was too small to feel).
+- **Keys** (Adrian, 5 Dec; an exception to decision 0025): a click on a fader or curve point selects it and gives it the keys: ↑ ↓ 0.5 dB, Shift 0.1 dB, Page up/down 3 dB, Delete 0 dB, ← → the neighbour. Esc or a click anywhere else hands the keys back to the show. Never by Tab. The treadle and the Q and Input switches never take the keys (Space belongs to the show); a screen reader's press works them. Targets `fx-g7-focus-treadle`, `-focus-q` and `-focus-input` were dropped.
+- **The selection ring** (an exception to decision 0059): the ring round a selected fader or point shows from a click, not only after keyboard use (`paint::focusRingAt`, selected).
+- **Presets, one copy per show** (Adrian, 5 Dec): the Replace dialog says "This show keeps one copy: its other patches that use it keep their sound and show (edited) until you pick it again." (the target shows the first wording). A name only this show keeps is taken for Save as new and Rename too; a factory name greys Save out with a note.
+- **A | B:** 46 × 20 with its border (the package's 18 px small buttons measured 20 on the boards), letters 10.5 / 600 (`theme::setLetterButton`). The CPU text keeps a steady 49 px slot, so A | B doesn't move as the figure changes.
+- **The header:** a capture that isn't on this computer reads DSP only with NOT HERE; a long capture name stops at 330 px with "…".
+- **The Stage stomp:** a G7 alone on its stomp draws the stomp widget 25 px taller with the mini curve (78 of 92 px wide, ±15 dB to 4 px from the well's edges); a stomp shared with other blocks keeps the plain widget.
+- **The CPU text** of a capture: "~0.4% CPU per side", without the space (§11).
+- **Kit pieces added:** `DialogFrame::setCloseButtonShown` (no ✕ on small question dialogs), `DialogOverlay::setTopFor` (a dialog that grows an error line grows downwards; the preset dialogs' top at 340 in 1440 × 900), `kit::fxArt::halved` (art drawn small from 2 × 2-averaged copies, so the 0.4 tile doesn't alias), `kit::clickFocus`. Small buttons pad 7 px a side (`size::buttonSmallPadX`, Variant::small only). The inspector's section heads are 25 px (BLOCK) and a 1 px line + 25 (PARAMETERS, ASSIGNMENTS), as the boards.
+- **Visible since 6 Dec 2026** (Adrian's rig test passed): FX UNITS › Filter & EQ › Pedal EQ G7 in every build.
 
 ## 11. Open (not decided; the build asks or keeps to the Proposed)
 

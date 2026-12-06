@@ -31,6 +31,10 @@ drop in the layout editor. The **amp builder** (F8) gives every amp block a
 face you build yourself from templates: its knobs drive the capture's Input,
 Bass, Mid, Treble and Output, and the amp is saved in the show with a copy in
 this computer's library.
+The first **FX Unit**, Encore's own effects: the Pedal EQ "G7", a seven-band
+graphic EQ pedal with its curve, user presets, A / B, an optional capture of a
+real pedal's buffer and a choice of supply (Add block › FX Units › Filter &
+EQ; decisions 0065 and 0071).
 
 | Milestone | What you can test |
 | --- | --- |
@@ -128,6 +132,13 @@ the precompiled header. Pull requests and pushes to main build without
 link-time optimisation (`ENCORE_LTO=OFF`), so they share one cache. The
 players' build, with LTO, and the 4-hour soak run every night (decisions 0049,
 0057 and 0058).
+
+**Rig-test build:** an FX Unit whose UI is done stays hidden until Adrian's
+rig test passes. A build configured with `-DENCORE_RIG_TEST=ON` offers such a
+unit in the Add block menu and says "(rig test build)" in its window title;
+CI makes one when the Build workflow is run with `rig_test` (artefact
+`Encore-windows-x64-rig-test`). It's a cached CMake option, so a build folder
+configured ON stays ON. Never a release.
 
 ## Live performance settings (Windows)
 

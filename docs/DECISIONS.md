@@ -1388,3 +1388,76 @@ plays its own sound; it was Zero latency until now. The Studio EQ stays
   slots of 17 bands on the heap, the bins, both kernel sets, the
   partitions). There is no allocation, no lock and no worker thread. The
   design is plain maths in the callback with a fixed budget per block.
+
+## 0071 — Pedal EQ UI (U1): the G7's four looks, FX Unit presets, Supply, click focus
+
+The Pedal EQ "G7" (`pedalEq`, 0065) has its UI and is **visible** in every
+build since Adrian's rig test passed (6 Dec 2026). Stage U1 of the native
+modules; the package is `docs/design/reference/fx-g7-README.md` (what the
+build changed from it: its §10a).
+
+- **Four looks:** the face (`kit::PedalEqFace`, drawn from pre-rendered art in
+  `Resources/ui/fx/g7/`, at 1.8 or smaller to fit) and the curve
+  (`kit::PedalEqCurve`: Input + bands + Level, 7 points) in the block stage;
+  the static face at 0.4 in the chain tile (the tile owns the only click);
+  the FX Unit inspector (type line, Preset, the face's choices, Character
+  with Load capture… and Remove, the capture choices, Quality, Stomp switch,
+  PARAMETERS with EXP and HOT chips); the Stage stomp with the mini curve.
+- **The Add block menu:** today's effects as plain items, then FX UNITS with
+  family sub-headers and model names (DESIGN-SYSTEM, FX Units).
+- **FX Unit presets** (every unit, MODULES-PLAN §3): factory presets compiled
+  in; user presets in a library on this computer
+  (`PresetLibrary`, one JSON file each, written to a temporary file then
+  replaced; names up to 64 characters, compared ignoring case); a copy in the
+  show of every user preset its patches use (`ShowModel::presets`), **one
+  copy per name**, following the latest save (Adrian, 5 Dec): other patches
+  that use the name show "(edited)" until it's picked again. A name used by
+  a factory preset is refused; a name used on this computer or only in this
+  show asks to replace (Save) or is refused (Rename). "(edited)" is worked
+  out from the values, never stored. The menu and its dialogs act only on
+  the patch and block they opened on (a patch change by MIDI or a footswitch
+  in between does nothing; `ShowSession::getBlockId`).
+- **A / B** per block in Edit, in the header; right-click copies. A preset
+  name travels with its set.
+- **Supply** (Adrian, 5 Dec; kept after the rig test): a preset parameter,
+  18 V / 9 V (default) / 9 V dying battery / Starved, scaling the 9 V clip
+  as `s · clip(x / s)` (+6, 0, −6, −12 dB), ramped over 10 ms (multiplicative)
+  and interpolated across each oversampled block, so the HOT threshold moves
+  with it and a switch doesn't click. It's heard only while the clip is in
+  the path (Input Boost, a slider above 0 dB, or Real pedal clipping On;
+  `PedalEqBlock::isClipHeard`); the inspector greys it otherwise, with a
+  tooltip saying why. Factory presets play on 9 V.
+- **The 0 dB catch:** a drag crossing 0 dB holds there for 10 screen px
+  (faders and curve points; the package's ±0.3 dB was too small to feel).
+- **Click focus, an exception to 0025** (Adrian, 5 Dec): a click on a fader
+  or a curve point gives it the keys (↑ ↓ 0.5 dB, Shift 0.1, Page up/down
+  3 dB, Delete 0 dB, ← → the neighbour). Esc or a click anywhere else hands
+  them back to the show. `kit::clickFocus`: an allowed control wants the
+  keys only while it holds them, so Tab never lands on it and a closing
+  popup can't hand them back; focus arriving any other way goes back to the
+  show; a control being destroyed hands the keys back later, through a
+  SafePointer. The treadle and the switches never take the keys (Space
+  belongs to the show); a screen reader's press works them.
+- **The selection ring, an exception to 0059:** a selected fader's or
+  point's ring shows from the click, through `paint::focusRingAt` with
+  "selected".
+- **Kit and theme changes:** small buttons pad 7 px a side (Variant::small
+  only); `DialogFrame::setCloseButtonShown`, `DialogOverlay::setTopFor`;
+  `theme::setLetterButton`; `kit::fxArt::halved`; the inspector's section
+  heads 25 px (BLOCK) and a 1 px line + 25; the capture's CPU text
+  "~0.4% CPU per side".
+- **The rig-test build** (BUILD-PLAN-MODULES §1): CMake `ENCORE_RIG_TEST`
+  (off by default; in CI only from the Build workflow's `rig_test` input) (artefact
+  `Encore-windows-x64-rig-test`, window title "(rig test build)"), offers a
+  hidden unit that waits for its rig test (`isOfferedForRigTest`). None
+  waits now; the next unit's type id goes in that list.
+- **Tests:** the target pictures (mean difference under 6, a few named
+  exceptions in the tests), the catch, the keys and click focus, the
+  treadle's timing, the presets (library, show copies, dialogs, a patch
+  change while a dialog is open, a dialog going with its window), Supply's
+  1 dB points, HOT and no jump on a switch. The soak test stays at zero
+  dropouts.
+- **Threads:** the face, curve, tile and stomp run on the message thread
+  and read parameters and lock-free values (HOT, CPU). Supply's ramp runs on
+  the audio thread with no allocation and no lock. The preset library is
+  read and written on the message thread (it's small).
