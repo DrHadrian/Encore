@@ -17,11 +17,16 @@
 #include "session/PreShowCheck.h"
 #include "ui/AudioSettingsView.h"
 #include "ui/ChainStrip.h"
+#include "ui/kit/ClickFocus.h"
 #include "ui/kit/FxArt.h"
+#include "ui/kit/PedalGateFace.h"
 #include "ui/kit/MenuHeader.h"
 #include "ui/kit/StatusBar.h"
 #include "ui/theme/EncoreFxTheme.h"
 #include "ui/theme/EncoreTheme.h"
+
+#include "UiSnapshot.h"
+#include "ui/theme/FocusRings.h"
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
@@ -60,6 +65,44 @@ namespace
         }
 
         return rows;
+    }
+
+    juce::Image targetImage (const juce::String& name)
+    {
+        return juce::ImageFileFormat::loadFrom (juce::File (ENCORE_SOURCE_ROOT "/docs/design/reference/target").getChildFile (name + ".png"));
+    }
+
+    /** The mean difference (0-255 per channel) between a target's area and a drawing laid over it at drawnOrigin. */
+    double meanDifference (const juce::Image& target, juce::Rectangle<int> area, const juce::Image& drawn, juce::Point<int> drawnOrigin)
+    {
+        juce::Image over (juce::Image::ARGB, area.getWidth(), area.getHeight(), true);
+        {
+            juce::Graphics g (over);
+            g.drawImageAt (target.getClippedImage (area), 0, 0);
+            g.drawImageAt (drawn, -drawnOrigin.x, -drawnOrigin.y);
+        }
+
+        double sum = 0.0;
+
+        for (int y = 0; y < area.getHeight(); ++y)
+            for (int x = 0; x < area.getWidth(); ++x)
+            {
+                const auto a = over.getPixelAt (x, y), b = target.getPixelAt (area.getX() + x, area.getY() + y);
+                sum += std::abs ((int) a.getRed() - (int) b.getRed()) + std::abs ((int) a.getGreen() - (int) b.getGreen())
+                     + std::abs ((int) a.getBlue() - (int) b.getBlue());
+            }
+
+        return sum / (3.0 * area.getWidth() * area.getHeight());
+    }
+
+    /** The S2 as board S2Edit draws it (fx-s2-on): Threshold 4.0 on EXP 1, Decay 3.0, Detect Guitar, Hard, on, open. */
+    kit::PedalGateFace::State s2BoardState()
+    {
+        kit::PedalGateFace::State s;
+        s.value = { 4.0f, 3.0f };
+        s.pedal = { 1, 0 };
+        s.guitar = true;
+        return s;
     }
 }
 
@@ -283,6 +326,204 @@ public:
                 }
 
             expectEquals (warned, 1, "only the patch over the limit");
+        }
+
+        beginTest ("The S2 face at 1.8 matches the targets' face (on, off, pressed, Detect Input, Mode Soft, follower; OPEN follows the gate)");
+        {
+            const ScopedEncoreLook look;
+            theme::focusRings::setVisibleForTests (false);
+
+            struct Case { const char* target; std::function<void (kit::PedalGateFace::State&)> set; bool pressed; };
+            const Case cases[] {
+                { "fx-s2-on", [] (auto&) {}, false },
+                { "fx-s2-off", [] (auto& s) { s.on = false; }, false },
+                { "fx-s2-pressed", [] (auto&) {}, true },
+                { "fx-s2-detect-input", [] (auto& s) { s.guitar = false; }, false },
+                { "fx-s2-mode-soft", [] (auto& s) { s.soft = true; }, false },
+                { "fx-s2-follower", [] (auto& s) { s.pedal = { 0, 0 }; s.value = { 4.0f, 2.0f }; s.thresholdDimmed = true; }, false },
+            };
+
+            for (const auto& c : cases)
+            {
+                kit::PedalGateFace face (kit::PedalGateFace::Mode::interactive);
+                face.setScale (theme::fx::s2::stageScale);
+                auto state = s2BoardState();
+                c.set (state);
+                face.setState (state);
+
+                if (c.pressed)
+                {
+                    face.holdTreadleForTests();
+                    face.advanceTreadleForTests (100.0);
+                }
+
+                const auto drawn = face.createComponentSnapshot (face.getLocalBounds(), false, 1.0f);
+                writeSnapshot (drawn, juce::String (c.target) + "-face");
+                const auto target = targetImage (c.target);
+                expect (target.isValid(), c.target);
+
+                if (! target.isValid())
+                    continue;
+
+                // fx-s2-on.json: the face box at (565, 389), 288 x 378.
+                const auto mean = meanDifference (target, { 565, 389, 288, 378 }, drawn, face.getFaceArea().getTopLeft().roundToInt());
+                logMessage (juce::String (c.target) + ": face mean difference " + juce::String (mean, 2));
+                expectLessThan (mean, 6.0, c.target);
+            }
+
+            // OPEN follows the gate: lit while on and open, unlit closed (fx-s2-closed's board draws no
+            // pedal, so the LED is checked here, against fx-s2-on's lit one).
+            {
+                kit::PedalGateFace face (kit::PedalGateFace::Mode::still);
+                face.setScale (theme::fx::s2::stageScale);
+                auto state = s2BoardState();
+                const auto ledCentre = [&face] { return face.toLocal ({ theme::fx::s2::openLedX, theme::fx::s2::ledY, 0.0f, 0.0f }).getPosition().roundToInt(); };
+                const auto amber = [&] (bool open)
+                {
+                    state.open = open;
+                    face.setState (state);
+                    const auto at = ledCentre();
+                    const auto p = face.createComponentSnapshot (face.getLocalBounds(), false, 1.0f).getPixelAt (at.x, at.y);
+                    return p.getRed() > 200 && p.getGreen() > 120;
+                };
+                expect (amber (true), "OPEN lit while the gate is open");
+                expect (! amber (false), "OPEN unlit while it's closed");
+            }
+
+            // Holding the keys after a click: the ring round the hit circle (fx-s2-focus-knob).
+            {
+                kit::PedalGateFace face (kit::PedalGateFace::Mode::interactive);
+                face.setScale (theme::fx::s2::stageScale);
+                face.setState (s2BoardState());
+                face.addToDesktop (0);
+                face.setVisible (true);
+                kit::clickFocus::take (*face.getKnob (kit::PedalGateFace::threshold));
+                const auto target = targetImage ("fx-s2-focus-knob");
+
+                if (! face.getKnob (kit::PedalGateFace::threshold)->hasKeyboardFocus (false))
+                    logMessage ("SKIPPED: no keyboard focus on this desktop, so fx-s2-focus-knob wasn't compared");
+                else if (target.isValid())
+                {
+                    const auto drawn = face.createComponentSnapshot (face.getLocalBounds(), false, 1.0f);
+                    writeSnapshot (drawn, "fx-s2-focus-knob-face");
+                    // Round the Threshold knob: the hit circle (68 px at 1.8) at (617.4, 506) and its ring.
+                    const juce::Rectangle<int> around { 610, 499, 82, 82 };
+                    const auto origin = face.getFaceArea().getTopLeft().roundToInt() + juce::Point<int> (around.getX() - 565, around.getY() - 389);
+                    const auto mean = meanDifference (target, around, drawn, origin);
+                    logMessage ("fx-s2-focus-knob: knob mean difference " + juce::String (mean, 2));
+                    expectLessThan (mean, 6.0, "fx-s2-focus-knob");
+                }
+
+                kit::clickFocus::release (*face.getKnob (kit::PedalGateFace::threshold));
+                face.removeFromDesktop();
+            }
+        }
+
+        beginTest ("The S2's knobs, switches and treadle: maths, keys after a click, double-click, nothing by Tab, the treadle's timing");
+        {
+            const ScopedEncoreLook look;
+            kit::PedalGateFace face (kit::PedalGateFace::Mode::interactive);
+            face.setScale (theme::fx::s2::stageScale);
+            face.setState (s2BoardState());
+            std::vector<std::pair<int, float>> turns;
+            face.onKnobTurned = [&] (int k, float v) { turns.push_back ({ k, v }); };
+
+            expectWithinAbsoluteError (kit::PedalGateFace::angleFor (0.0f), -135.0f, 1.0e-4f);
+            expectWithinAbsoluteError (kit::PedalGateFace::angleFor (5.0f), 0.0f, 1.0e-4f);
+            expectWithinAbsoluteError (kit::PedalGateFace::angleFor (10.0f), 135.0f, 1.0e-4f);
+            expectWithinAbsoluteError (kit::PedalGateFace::angleFor (12.0f), 135.0f, 1.0e-4f, "clamped");
+            expectWithinAbsoluteError (kit::PedalGateFace::dragValue (4.0f, 25.0f), 5.0f, 1.0e-4f, "250 px for the travel");
+            expectWithinAbsoluteError (kit::PedalGateFace::dragValue (4.0f, -500.0f), 0.0f, 1.0e-4f);
+
+            auto* knob = face.getKnob (kit::PedalGateFace::threshold);
+            expect (knob != nullptr && kit::clickFocus::isAllowed (*knob) && ! knob->getWantsKeyboardFocus(), "a knob: the keys from a click only");
+            knob->keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+            expectWithinAbsoluteError (face.getState().value[0], 4.5f, 1.0e-4f);
+            knob->keyPressed (juce::KeyPress (juce::KeyPress::leftKey, juce::ModifierKeys::shiftModifier, 0));
+            expectWithinAbsoluteError (face.getState().value[0], 4.4f, 1.0e-4f, "Shift: 0.1; Left is down");
+            for (int i = 0; i < 30; ++i)
+                knob->keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+            expectWithinAbsoluteError (face.getState().value[0], 10.0f, 1.0e-4f, "stops at 10");
+            expect (! turns.empty() && turns.back().first == 0 && juce::approximatelyEqual (turns.back().second, 10.0f));
+
+            // Double-click resets to the engine's default (Threshold 3.0, Decay 4.0).
+            const auto centre = knob->getLocalBounds().getCentre().toFloat();
+            const auto event = juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), centre, {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                                 knob, knob, juce::Time::getCurrentTime(), centre, juce::Time::getCurrentTime(), 2, false);
+            knob->mouseDoubleClick (event);
+            expectWithinAbsoluteError (face.getState().value[0], 3.0f, 1.0e-4f);
+            face.getKnob (kit::PedalGateFace::decay)->mouseDoubleClick (event);
+            expectWithinAbsoluteError (face.getState().value[1], 4.0f, 1.0e-4f);
+            expect (knob->hitTest (juce::roundToInt (centre.x), juce::roundToInt (centre.y)) && ! knob->hitTest (1, 1), "a hit circle, not its box");
+
+            // Nothing on the face takes the keys by Tab; the switches and the treadle never take them.
+            for (auto* c : face.getChildren())
+                expect (! c->getWantsKeyboardFocus(), c->getTitle() + ": not in the Tab order");
+
+            for (auto* c : { face.getDetectSwitch(), face.getModeSwitch(), face.getTreadle() })
+                expect (! kit::clickFocus::isAllowed (*c) && ! c->getMouseClickGrabsKeyboardFocus(), c->getTitle() + ": mouse only");
+
+            // The switches toggle on a screen reader's press (they need a window for a handler).
+            bool guitar = true, soft = false;
+            face.onDetectChanged = [&] (bool g) { guitar = g; };
+            face.onModeChanged = [&] (bool s) { soft = s; };
+            face.addToDesktop (0);
+
+            for (auto* c : { face.getDetectSwitch(), face.getModeSwitch() })
+            {
+                auto* handler = c->getAccessibilityHandler();
+                expect (handler != nullptr, c->getTitle() + ": an accessibility handler");
+
+                if (handler != nullptr)
+                    handler->getActions().invoke (juce::AccessibilityActionType::press);
+            }
+
+            face.removeFromDesktop();
+            expect (! guitar && soft, "Detect to Input, Mode to Soft");
+
+            // The treadle: the G7's motion (55 ms down to -9, 160 ms back with the overshoot).
+            int toggles = 0;
+            face.onTreadleToggled = [&] { ++toggles; };
+            face.holdTreadleForTests();
+            face.advanceTreadleForTests (27.5);
+            expect (face.isTreadleMoving() && face.getTreadleAngle() < 0.0f && face.getTreadleAngle() > -9.0f);
+            face.advanceTreadleForTests (30.0);
+            expectWithinAbsoluteError (face.getTreadleAngle(), -9.0f, 1.0e-3f);
+            face.releaseTreadleForTests (true);
+            expectEquals (toggles, 1);
+            auto overshoot = -9.0f;
+
+            for (int i = 0; i < 20; ++i)
+            {
+                face.advanceTreadleForTests (10.0);
+                overshoot = juce::jmax (overshoot, face.getTreadleAngle());
+            }
+
+            expect (overshoot > 0.5f && overshoot < 1.2f, "back with the overshoot to about +1.0 (" + juce::String (overshoot, 2) + ")");
+            expect (! face.isTreadleMoving() && juce::approximatelyEqual (face.getTreadleAngle(), 0.0f));
+
+            // A follower: the Threshold knob says where its value comes from.
+            auto follower = s2BoardState();
+            follower.thresholdDimmed = true;
+            follower.leaderName = "Pedal Gate 1";
+            face.setState (follower);
+            expectEquals (dynamic_cast<juce::SettableTooltipClient*> (knob)->getTooltip(),
+                          juce::String ("Threshold comes from Pedal Gate 1 while this gate follows it"));
+        }
+
+        beginTest ("The S2 still (a chain tile): no controls, no clicks, the tile treadle");
+        {
+            const ScopedEncoreLook look;
+            kit::PedalGateFace face (kit::PedalGateFace::Mode::still);
+            face.setScale (theme::fx::s2::tileScale);
+            face.setTileTreadle (true);
+            face.setState (s2BoardState());
+            expectEquals (face.getNumChildComponents(), 0);
+            bool self = true, children = true;
+            face.getInterceptsMouseClicks (self, children);
+            expect (! self && ! children && face.getKnob (0) == nullptr);
+            const auto drawn = face.createComponentSnapshot (face.getLocalBounds(), false, 1.0f);
+            expect (drawn.isValid() && drawn.getWidth() == kit::PedalGateFace::boundsFor (0.4f).getWidth());
         }
 
         beginTest ("One feed per gate: two views draw the same frames, nothing is popped while no view shows, no allocation after the ring");

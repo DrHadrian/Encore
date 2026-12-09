@@ -467,6 +467,8 @@ target_sources(EncoreUi PRIVATE
     Source/ui/kit/PedalEqFace.cpp
     Source/ui/kit/PedalEqFace.h
     Source/ui/kit/TreadleMotion.cpp
+    Source/ui/kit/PedalGateFace.cpp
+    Source/ui/kit/PedalGateFace.h
     Source/ui/kit/TreadleMotion.h
     Source/ui/kit/PedalEqCurve.cpp
     Source/ui/kit/PedalEqCurve.h
