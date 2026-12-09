@@ -1,0 +1,20 @@
+{"size": [171, 104],
+ "note": "CSS px at 1x, relative to the picture. Board GateParts. X4 chain tile with the link mark.",
+ "elements": [
+  {"t": "div", "x": -530, "y": -598, "w": 1440, "h": 1120, "bg": "rgb(22, 22, 24)"},
+  {"t": "div", "x": -506, "y": -7.2, "w": 860, "h": 118, "bg": "rgb(21, 21, 22)", "bgImage": "linear-gradient(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.55)), url(f3e9494706fe45f840aca497c45d24c9), none", "bgSize": "auto, 192px 192px, auto", "bgPos": "0% 0%, 0px 0px, 0% 0%", "border": "1px solid rgb(10, 10, 11)", "radius": "6px", "shadow": "rgba(0, 0, 0, 0.7) 0px 2px 6px 0px inset"},
+  {"t": "img", "x": 10, "y": 9.8, "w": 151.2, "h": 84, "src": "url(racktile_x4.png)"},
+  {"t": "div", "x": 10, "y": 9.8, "w": 151.2, "h": 84, "bg": "rgb(58, 78, 106)", "bgImage": "linear-gradient(rgba(52, 74, 104, 0.78), rgba(34, 50, 74, 0.88)), url(brushed_dark.png), none", "bgSize": "auto, 128px 32px, auto", "bgPos": "0% 0%, 0px 0px, 0% 0%", "radius": "2px", "shadow": "rgba(255, 255, 255, 0.3) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0.45) 0px -2px 3px 0px inset, rgba(0, 0, 0, 0.9) 0px 1px 0px 0px, rgba(0, 0, 0, 0.6) 0px 6px 5px 0px", "opacity": "0"},
+  {"t": "span", "x": 11.9, "y": 16.2, "w": 5.2, "h": 3.2, "bg": "rgb(14, 15, 17)", "radius": "1.5px"},
+  {"t": "span", "x": 11.9, "y": 83.4, "w": 5.2, "h": 3.2, "bg": "rgb(14, 15, 17)", "radius": "1.5px"},
+  {"t": "span", "x": 154.1, "y": 16.2, "w": 5.2, "h": 3.2, "bg": "rgb(14, 15, 17)", "radius": "1.5px"},
+  {"t": "span", "x": 154.1, "y": 83.4, "w": 5.2, "h": 3.2, "bg": "rgb(14, 15, 17)", "radius": "1.5px"},
+  {"t": "svg", "x": 19, "y": 16.2, "w": 37.5, "h": 6.5, "label": "encore", "role": "img"},
+  {"t": "span", "x": 60.4, "y": 16.2, "w": 9.8, "h": 6.5, "text": "X4", "font": "4.5px 800", "color": "rgb(201, 203, 207)", "ls": "0.63px"},
+  {"t": "span", "x": 129.2, "y": 17.9, "w": 3.2, "h": 3.2, "bg": "rgb(255, 179, 64)", "radius": "50%", "shadow": "rgb(255, 179, 64) 0px 0px 3px 0px"},
+  {"t": "span", "x": 144.7, "y": 17.9, "w": 3.2, "h": 3.2, "bg": "rgb(255, 59, 48)", "radius": "50%", "shadow": "rgb(255, 59, 48) 0px 0px 3px 0px"},
+  {"t": "div", "x": 19, "y": 26.6, "w": 133.1, "h": 42.6, "bg": "rgb(8, 9, 10)", "radius": "1.5px"},
+  {"t": "svg", "x": 19, "y": 26.6, "w": 133.1, "h": 42.6},
+  {"t": "span", "x": 139.7, "y": 2.8, "w": 27.3, "h": 16, "text": "1", "font": "9.5px 700", "color": "rgb(127, 196, 255)", "ls": "0.19px", "bg": "rgb(27, 44, 69)", "radius": "3px", "shadow": "rgb(10, 10, 11) 0px 0px 0px 1px"},
+  {"t": "svg", "x": 144.7, "y": 5.8, "w": 10, "h": 10}
+]}

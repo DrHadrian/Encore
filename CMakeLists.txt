@@ -700,6 +700,7 @@ if(ENCORE_BUILD_TESTS)
         Tests/UiSnapshotTests.cpp
         Tests/PedalEqUiTests.cpp
         Tests/PedalEqStageTests.cpp
+        Tests/GateUiTests.cpp
         Tests/FxPresetTests.cpp
         Tests/MenuWindowTests.cpp
         Tests/ScreenCapture.cpp

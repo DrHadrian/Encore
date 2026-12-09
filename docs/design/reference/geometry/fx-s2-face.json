@@ -1,0 +1,281 @@
+{
+ "note": "S2 (Pedal Gate) face: CSS px at 1x from the face's top-left (160 x 210). In the block stage it is drawn at 1.8 (or smaller to fit), in the chain tile at 0.4 (static: no hit areas, no tooltips). U2 package, 3 Dec 2026.",
+ "face": {
+  "w": 160,
+  "h": 210,
+  "art": "Resources/ui/fx/s2/, 4x"
+ },
+ "layers": [
+  {
+   "file": "pgate_shadow.png",
+   "x": -32,
+   "y": -32,
+   "w": 224,
+   "h": 274,
+   "state": "always",
+   "above": "the stage"
+  },
+  {
+   "file": "pgate_body.png",
+   "x": 0,
+   "y": 0,
+   "w": 160,
+   "h": 210,
+   "state": "always"
+  },
+  {
+   "file": "pgate_print.png",
+   "x": 0,
+   "y": 0,
+   "w": 160,
+   "h": 210,
+   "state": "always"
+  },
+  {
+   "file": "pgate_slide_up.png / pgate_slide_down.png",
+   "x": 15,
+   "y": 9,
+   "w": 9,
+   "h": 15,
+   "state": "Detect: up Input, down Guitar"
+  },
+  {
+   "file": "pgate_slide_up.png / pgate_slide_down.png",
+   "x": 136,
+   "y": 9,
+   "w": 9,
+   "h": 15,
+   "state": "Mode: up Hard, down Soft"
+  },
+  {
+   "file": "pgate_led_red_on.png / _off.png",
+   "x": 45,
+   "y": -6,
+   "w": 46,
+   "h": 46,
+   "state": "ON: lit while the block is on"
+  },
+  {
+   "file": "pgate_led_amber_on.png / _off.png",
+   "x": 69,
+   "y": -6,
+   "w": 46,
+   "h": 46,
+   "state": "OPEN: lit while the gate is open (isOpen())"
+  },
+  {
+   "file": "Resources/ui/amp_sprites/knob_black.png",
+   "x": 29,
+   "y": 65,
+   "w": 38,
+   "h": 38,
+   "state": "Threshold (still; only the pointer turns)"
+  },
+  {
+   "file": "Resources/ui/amp_sprites/knob_black.png",
+   "x": 93,
+   "y": 65,
+   "w": 38,
+   "h": 38,
+   "state": "Decay"
+  },
+  {
+   "file": "pgate_treadle_strip.png / pgate_treadle_down_strip.png",
+   "x": 0,
+   "y": 128,
+   "w": 160,
+   "h": 84,
+   "state": "21 frames, frame k at +1.0 - 0.5 k degrees"
+  },
+  {
+   "file": "pgate_treadle_tile.png",
+   "x": 0,
+   "y": 128,
+   "w": 160,
+   "h": 84,
+   "state": "the chain tile only"
+  }
+ ],
+ "knobs": [
+  {
+   "id": "threshold",
+   "centre": [
+    48,
+    84
+   ],
+   "size": 38,
+   "hit": {
+    "shape": "circle",
+    "centre": [
+     48,
+     84
+    ],
+    "d": 37.8
+   },
+   "pointer": {
+    "from": 8.4,
+    "to": 17.4,
+    "width": 1.6,
+    "colour": "#F2F2EE",
+    "colourExp": "#5AA2FF",
+    "angle": "-135 + 27 * value (value 0 ... 10)"
+   },
+   "scale": {
+    "dots": 11,
+    "radius": 23.5,
+    "big": [
+     0,
+     5,
+     10
+    ],
+    "labels": {
+     "0": "r 29 at -135 deg",
+     "10": "r 29 at +135 deg"
+    }
+   },
+   "keys": "after a click: Up/Right +0.5, Down/Left -0.5, Shift 0.1; double-click 3.0; right-click: the app's knob menu; Esc or a click elsewhere hands the keys back (kit::clickFocus)",
+   "followerAlpha": 0.45
+  },
+  {
+   "id": "decay",
+   "centre": [
+    112,
+    84
+   ],
+   "size": 38,
+   "hit": {
+    "shape": "circle",
+    "centre": [
+     112,
+     84
+    ],
+    "d": 37.8
+   },
+   "pointer": {
+    "from": 8.4,
+    "to": 17.4,
+    "width": 1.6,
+    "colour": "#F2F2EE",
+    "angle": "-135 + 27 * value"
+   },
+   "keys": "as Threshold; double-click 4.0; Esc or a click elsewhere hands the keys back (kit::clickFocus)"
+  }
+ ],
+ "switches": [
+  {
+   "id": "detect",
+   "image": [
+    15,
+    9,
+    9,
+    15
+   ],
+   "hit": [
+    12.2,
+    6.7,
+    14.4,
+    20
+   ],
+   "positions": [
+    "Input (up)",
+    "Guitar (down)"
+   ],
+   "click": "toggles",
+   "keys": "none: mouse only (correction of 6 Dec); a screen reader can press it"
+  },
+  {
+   "id": "mode",
+   "image": [
+    136,
+    9,
+    9,
+    15
+   ],
+   "hit": [
+    133.3,
+    6.7,
+    14.4,
+    20
+   ],
+   "positions": [
+    "Hard (up)",
+    "Soft (down)"
+   ],
+   "click": "toggles",
+   "keys": "none: mouse only (correction of 6 Dec); a screen reader can press it"
+  }
+ ],
+ "leds": [
+  {
+   "id": "on",
+   "centre": [
+    68,
+    17
+   ],
+   "lens": 5.2,
+   "bezel": 4.2
+  },
+  {
+   "id": "open",
+   "centre": [
+    92,
+    17
+   ],
+   "lens": 5.2,
+   "bezel": 4.2
+  }
+ ],
+ "treadle": {
+  "hit": [
+   0,
+   131,
+   160,
+   79
+  ],
+  "hinge": 131,
+  "plate": [
+   0.6,
+   133,
+   159.4,
+   209.6,
+   9.6
+  ],
+  "rubber": [
+   14,
+   168,
+   146,
+   199,
+   3
+  ],
+  "press": "pressed strip, 0 -> -9 deg in 55 ms ease-in",
+  "release": "resting strip, -9 -> 0 in 160 ms cubic-bezier(0.3, 1.6, 0.5, 1), +1.0 deg at 78 ms",
+  "keys": "none: click or touch, the stomp switch (correction of 6 Dec)"
+ },
+ "display": {
+  "note": "above the pedal in the block stage, block-stage px (not face px)",
+  "w": 600,
+  "h": 112,
+  "gap": 10,
+  "y": "0 dB at the top, -90 dB at the bottom",
+  "grid": [
+   -24,
+   -48,
+   -72
+  ],
+  "openStrip": {
+   "y": 108,
+   "h": 4
+  },
+  "grMeter": {
+   "right": 6,
+   "top": 6,
+   "bottom": 6,
+   "w": 10
+  },
+  "labels": {
+   "threshold": "right 26 px, 14 px above the line",
+   "floor": "right 26 px, 2 px below the line",
+   "legend": "left 6, top 4"
+  }
+ }
+}

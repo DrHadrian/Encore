@@ -92,7 +92,12 @@ public:
                 { "g7/geq_treadle_tile.png", { 160, 84 } },
             };
 
-            expectEquals (kit::fxArt::names().size(), (int) std::size (files), "every file in the package, nothing else");
+            int g7Files = 0;
+
+            for (const auto& name : kit::fxArt::names())
+                g7Files += name.startsWith ("g7/") ? 1 : 0;
+
+            expectEquals (g7Files, (int) std::size (files), "every G7 file in the package, nothing else");
 
             for (const auto& [path, css] : files)
             {

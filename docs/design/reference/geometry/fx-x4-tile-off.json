@@ -1,0 +1,20 @@
+{"size": [167, 100],
+ "note": "CSS px at 1x, relative to the picture. Board GateParts. X4 chain tile, off: dimmed, OFF chip.",
+ "elements": [
+  {"t": "div", "x": -365, "y": -600, "w": 1440, "h": 1120, "bg": "rgb(22, 22, 24)"},
+  {"t": "div", "x": -341, "y": -9.2, "w": 860, "h": 118, "bg": "rgb(21, 21, 22)", "bgImage": "linear-gradient(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.55)), url(f3e9494706fe45f840aca497c45d24c9), none", "bgSize": "auto, 192px 192px, auto", "bgPos": "0% 0%, 0px 0px, 0% 0%", "border": "1px solid rgb(10, 10, 11)", "radius": "6px", "shadow": "rgba(0, 0, 0, 0.7) 0px 2px 6px 0px inset"},
+  {"t": "div", "x": 8, "y": 7.8, "w": 151.2, "h": 84, "filter": "brightness(0.55) saturate(0.7)", "transform": "matrix(1.2923, 0, 0, 1.2923, 0, 0)"},
+  {"t": "img", "x": 8, "y": 7.8, "w": 151.2, "h": 84, "src": "url(racktile_x4.png)"},
+  {"t": "div", "x": 8, "y": 7.8, "w": 151.2, "h": 84, "bg": "rgb(58, 78, 106)", "bgImage": "linear-gradient(rgba(52, 74, 104, 0.78), rgba(34, 50, 74, 0.88)), url(brushed_dark.png), none", "bgSize": "auto, 128px 32px, auto", "bgPos": "0% 0%, 0px 0px, 0% 0%", "radius": "2px", "shadow": "rgba(255, 255, 255, 0.3) 0px 1px 0px 0px inset, rgba(0, 0, 0, 0.45) 0px -2px 3px 0px inset, rgba(0, 0, 0, 0.9) 0px 1px 0px 0px, rgba(0, 0, 0, 0.6) 0px 6px 5px 0px", "opacity": "0"},
+  {"t": "span", "x": 9.9, "y": 14.2, "w": 5.2, "h": 3.2, "bg": "rgb(14, 15, 17)", "radius": "1.5px"},
+  {"t": "span", "x": 9.9, "y": 81.4, "w": 5.2, "h": 3.2, "bg": "rgb(14, 15, 17)", "radius": "1.5px"},
+  {"t": "span", "x": 152.1, "y": 14.2, "w": 5.2, "h": 3.2, "bg": "rgb(14, 15, 17)", "radius": "1.5px"},
+  {"t": "span", "x": 152.1, "y": 81.4, "w": 5.2, "h": 3.2, "bg": "rgb(14, 15, 17)", "radius": "1.5px"},
+  {"t": "svg", "x": 17, "y": 14.2, "w": 37.5, "h": 6.5, "label": "encore", "role": "img"},
+  {"t": "span", "x": 58.4, "y": 14.2, "w": 9.8, "h": 6.5, "text": "X4", "font": "4.5px 800", "color": "rgb(201, 203, 207)", "ls": "0.63px"},
+  {"t": "span", "x": 127.2, "y": 15.9, "w": 3.2, "h": 3.2, "bg": "rgb(58, 48, 34)", "radius": "50%"},
+  {"t": "span", "x": 142.7, "y": 15.9, "w": 3.2, "h": 3.2, "bg": "rgb(58, 28, 26)", "radius": "50%"},
+  {"t": "div", "x": 17, "y": 24.6, "w": 133.1, "h": 42.6, "bg": "rgb(8, 9, 10)", "radius": "1.5px"},
+  {"t": "svg", "x": 17, "y": 24.6, "w": 133.1, "h": 42.6},
+  {"t": "span", "x": 67.4, "y": 71.8, "w": 32.2, "h": 16, "text": "OFF", "font": "9.5px 700", "color": "rgb(180, 180, 186)", "ls": "0.57px", "bg": "rgb(44, 44, 48)", "radius": "3px", "transform": "matrix(1, 0, 0, 1, -16.0938, 0)"}
+]}

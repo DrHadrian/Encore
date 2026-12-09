@@ -304,7 +304,7 @@ Rename (song/patch/layout/text), New show ("Name of the show (band, production, 
 
 ## FX Units in Edit (added 3 Dec 2026, U1)
 
-Each FX Unit has its package README with every target, word and state: `reference/fx-g7-README.md` (G7, Pedal EQ; U1). The gates (U2) and the Studio EQ (U3) follow.
+Each FX Unit has its package README with every target, word and state: `reference/fx-g7-README.md` (G7, Pedal EQ; U1), `reference/fx-gates-README.md` (S2 and X4; U2). The Studio EQ (U3) follows.
 
 **G7 (Pedal EQ), block selected in Edit** (targets `fx-g7-*`):
 - **Block header:** ● Pedal EQ · G7 · DSP only (or the capture's name; NOT HERE chip when it isn't on this computer; OFF chip when off) · Preset: <name> ▾ ("(edited)") · A | B · Curve · <n>% CPU · Load capture…
@@ -318,3 +318,20 @@ Each FX Unit has its package README with every target, word and state: `referenc
 - **Keys** (decision 0071, an exception to 0025): a click on a fader or curve point gives it the keys (ring shown): ↑ ↓ 0.5 dB, Shift 0.1 dB, Page up/down 3 dB, Delete 0 dB, ← → the neighbour; Esc or a click elsewhere hands them back to the show. Never by Tab; the treadle and switches never take the keys.
 - **Stage:** a G7 alone on its stomp draws the stomp widget 25 px taller with the mini curve.
 - **Undo** (Edit history): "Move 800 Hz (Crunch · G7)", "Set Q to Wide (Crunch · G7)", "Pick preset “Scoop” (Crunch · G7)", "Switch to B (Crunch · G7)", "Copy A to B (Crunch · G7)", "Load capture “Buffer 9V” (Crunch · G7)", the full list in the README §7.
+
+**S2 (Pedal Gate), block selected in Edit** (targets `fx-s2-*`):
+- **Block header:** ● Pedal Gate · S2 (OFF; Link: leader off) · Preset ▾ · A | B · Display · <n>% CPU.
+- **Block stage:** the gate display (600 × 112) above the pedal, 10 px apart, bottom-aligned; the pedal at 1.8, or min(1.8, (stage content height − 122) / 210) to fit (1180 × 720: 0.82).
+- **Inspector · Pedal Gate:** BLOCK: type line "FX Unit · Pedal Gate · S2", Preset, Detect, Mode, Linked to (Followers on a leader; Shared, Own, Link on a follower), Noise floor, Stomp switch · PARAMETERS: Threshold, Decay (EXP n / LINK n chips) · ASSIGNMENTS.
+- **Chain tile:** 64 × 84, static, the tile treadle (S2 alone); link mark; OFF. **Stage:** the stomp widget with the amber OPEN light.
+- **Keys** (the G7's rule, decision 0071): a click on a knob gives it the keys (↑ ↓ 0.5, Shift 0.1); Esc or a click elsewhere hands them back. Never by Tab; the switches and the treadle never take the keys.
+
+**X4 (Studio Gate), block selected in Edit** (targets `fx-x4-display-*`, `fx-x4-rack-*`):
+- **Block header:** ● Studio Gate · X4 · <mode> (OFF; Look-ahead · 1.0 ms, amber over the limit; Link: leader off) · Preset ▾ · Look: Display | Rack (per computer) · A | B · <n>% CPU.
+- **Display look:** a row of mode keys, the Smart curve pair (Smart), Key ▾ (the key menu), HP and LP fields, Listen (held), Look-ahead and its time; the history well with the transfer curve and GR meter beside it; the knob row (THRESH, RANGE, RATIO, ATTACK, HOLD, RELEASE, HYST, DET TIME) with Detector and Stereo. In a narrow stage the row wraps; at 720 px tall the mode's help line is hidden.
+- **Rack look:** the 6U face at 1.0, scaled to fit (1180 × 720: 0.62).
+- **Inspector · Studio Gate:** type line "FX Unit · Studio Gate · X4", Preset, Mode, Smart curve (Smart), Key (and the key's info line), Key filter, Look-ahead, Stereo, Linked to (Shared, Own, Link), Noise floor (Smart), Stomp switch · PARAMETERS (the code's names).
+- **Chain tile:** RackTile `x4`, 151 × 84; link mark; OFF. **Stage:** the stomp widget with the OPEN light.
+- **Keys** (the G7's rule): the knobs, the encoders, THRESHOLD and the Display look's threshold line take the keys from a click (↑ ↓, Shift for fine steps); Esc or a click elsewhere hands them back. Never by Tab; the rack keys, the mode keys, the key field and the menus are mouse-only.
+
+**Add block menu at U2:** AMP & CAB · EQ, Delay (plain) · FX UNITS › Dynamics: Pedal Gate S2, Studio Gate X4, Gate pair (before + after amp)… · Filter & EQ: Pedal EQ G7 · Plugin ▸.
