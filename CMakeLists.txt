@@ -265,6 +265,8 @@ target_sources(EncoreEngine PRIVATE
     Source/session/OfflineRender.cpp
     Source/session/OfflineRender.h
     Source/session/PatchBuilder.cpp
+    Source/session/BlockNames.cpp
+    Source/session/BlockNames.h
     Source/session/PatchGates.cpp
     Source/session/PatchEq.cpp
     Source/session/PatchCompare.cpp

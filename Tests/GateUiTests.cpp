@@ -6,6 +6,8 @@
 // target's name (fx-s2-*, fx-x4-*, fx-gate-*), for docs/design/tools/ui-compare.py.
 
 
+#include "session/BlockNames.h"
+#include "session/PatchBuilder.h"
 #include "ui/kit/FxArt.h"
 #include "ui/theme/EncoreFxTheme.h"
 #include "ui/theme/EncoreTheme.h"
@@ -14,6 +16,17 @@
 
 namespace encore::test
 {
+
+namespace
+{
+    BlockModel block (juce::String id, juce::String type)
+    {
+        BlockModel b;
+        b.id = std::move (id);
+        b.type = std::move (type);
+        return b;
+    }
+}
 
 class GateUiTests final : public juce::UnitTest
 {
@@ -102,6 +115,41 @@ public:
                 expect (image.getWidth() > 2 * side && image.getHeight() > 2 * top && inside, juce::String (cap) + ": opaque inside the slices");
                 expect (image.getPixelAt (0, image.getHeight() / 2).getAlpha() < 255, juce::String (cap) + ": its edge in the border slice");
             }
+        }
+
+        beginTest ("Blocks named by type (decision 40): numbered in chain order only when the type repeats; earlier means feeding");
+        {
+            PatchModel patch;
+            auto& main = patch.mainLane().blocks;
+            main = { block ("g1", "pedalGate"), block ("amp", "nam"), block ("g2", "pedalGate"), block ("cab", "cab"), block ("x", "studioGate") };
+            auto od = block ("od", "plugin");
+            od.plugin.name = "Overdrive";
+            main.insert (main.begin(), od);
+
+            const auto names = blockNames::forPatch (patch);
+            expectEquals (names.at ("od"), juce::String ("Overdrive"));
+            expectEquals (names.at ("g1"), juce::String ("Pedal Gate 1"));
+            expectEquals (names.at ("amp"), juce::String ("Amp"));
+            expectEquals (names.at ("g2"), juce::String ("Pedal Gate 2"));
+            expectEquals (names.at ("cab"), juce::String ("Cab"), "one of its type: no number");
+            expectEquals (names.at ("x"), juce::String ("Studio Gate"));
+            expectEquals (blockNames::nameOf (patch, "nope"), juce::String());
+            expect (blockNames::isEarlier (patch, 1, 3) && ! blockNames::isEarlier (patch, 3, 1) && ! blockNames::isEarlier (patch, 2, 2));
+
+            // Split paths: path A, then path B, are numbered in signal order; B doesn't count A as earlier.
+            PatchModel split;
+            split.lanes.resize (2);
+            split.lanes[0].blocks = { block ("in", "pedalGate"), block ("s", splitBlockType), block ("a", "pedalGate"),
+                                      block ("m", mergeBlockType), block ("out", "pedalGate") };
+            split.lanes[1].blocks = { block ("b", "pedalGate") };
+            const auto order = blockNames::chainOrder (split);
+            expect (order == std::vector<int> { 0, 1, 2, 5, 3, 4 }, "before the split, path A, path B, then the merge");
+            const auto n = blockNames::forPatch (split);
+            expectEquals (n.at ("in") + ", " + n.at ("a") + ", " + n.at ("b") + ", " + n.at ("out"),
+                          juce::String ("Pedal Gate 1, Pedal Gate 2, Pedal Gate 3, Pedal Gate 4"));
+            expect (blockNames::isEarlier (split, 0, 5), "before the split feeds path B");
+            expect (! blockNames::isEarlier (split, 2, 5), "path A doesn't feed path B");
+            expect (blockNames::isEarlier (split, 5, 4) && blockNames::isEarlier (split, 2, 4), "both paths feed what's after the merge");
         }
 
     }
