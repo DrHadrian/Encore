@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "ui/kit/TreadleMotion.h"
+
 #include <juce_gui_basics/juce_gui_basics.h>
 
 #include <array>
@@ -149,12 +151,9 @@ private:
     void paintFocus (juce::Graphics&) const;
     void repaintFace (juce::Rectangle<float> faceRect);
 
-    // The treadle's motion.
+    // The treadle's motion (kit::TreadleMotion, shared with the S2).
     void pressTreadle();
     void releaseTreadle (bool toggle);
-    void stepTreadle (double nowMs);
-    void startMoving();
-    void stopMovingSoon();
 
     const Mode mode;
     float scale = 1.8f;
@@ -166,18 +165,8 @@ private:
     std::unique_ptr<Switch> qSwitch, inputSwitch;
     std::unique_ptr<Treadle> treadle;
 
-    struct Motion
-    {
-        bool pressed = false;      // the pressed strip (down) or the resting one (up, from release on)
-        float fromAngle = 0.0f;    // where this movement started
-        double startMs = 0.0;
-        float angle = 0.0f;
-        bool moving = false;
-    } motion;
-
-    juce::VBlankAttachment vblank;   // only while the treadle moves
-    double testClockMs = -1.0;       // >= 0: the tests' clock instead of real time
-    double nowMs() const;
+    TreadleMotion motion { *this, [this] { repaintTreadle(); } };
+    void repaintTreadle();
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PedalEqFace)
 };

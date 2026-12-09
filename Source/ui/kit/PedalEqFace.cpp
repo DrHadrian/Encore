@@ -534,142 +534,41 @@ juce::Component* PedalEqFace::getInputSwitch() const { return inputSwitch.get();
 juce::Component* PedalEqFace::getTreadle() const     { return treadle.get(); }
 
 //==============================================================================
-// The treadle's motion (README §8): pressed strip 0 -> -9 deg in 55 ms,
-// ease-in; resting strip back in 160 ms, cubic-bezier(0.3, 1.6, 0.5, 1),
-// which overshoots to +1.0 deg. Driven by a VBlankAttachment that exists only
-// while it moves.
+// The treadle's motion (README §8): kit::TreadleMotion, shared with the S2.
 float PedalEqFace::cubicBezier (float x1, float y1, float x2, float y2, float x) noexcept
 {
-    x = juce::jlimit (0.0f, 1.0f, x);
-
-    // Solve x(t) = x for t (x is monotonic for x1, x2 in [0, 1]), then y(t).
-    auto bez = [] (float a, float b, float t)
-    {
-        const auto u = 1.0f - t;
-        return 3.0f * u * u * t * a + 3.0f * u * t * t * b + t * t * t;
-    };
-
-    float lo = 0.0f, hi = 1.0f, t = x;
-
-    for (int i = 0; i < 40; ++i)
-    {
-        t = 0.5f * (lo + hi);
-        (bez (x1, x2, t) < x ? lo : hi) = t;
-    }
-
-    return bez (y1, y2, t);
+    return TreadleMotion::cubicBezier (x1, y1, x2, y2, x);
 }
 
 int PedalEqFace::frameForAngle (float degrees) noexcept
 {
-    return juce::jlimit (0, g7::treadleFrames - 1, juce::roundToInt ((g7::frameAngle0 - degrees) / -g7::frameAngleStep));
+    return TreadleMotion::frameForAngle (degrees);
 }
 
-float PedalEqFace::getTreadleAngle() const noexcept { return motion.angle; }
-bool PedalEqFace::isTreadleMoving() const noexcept  { return motion.moving; }
-bool PedalEqFace::isTreadlePressed() const noexcept { return motion.pressed; }
+float PedalEqFace::getTreadleAngle() const noexcept { return motion.getAngle(); }
+bool PedalEqFace::isTreadleMoving() const noexcept  { return motion.isMoving(); }
+bool PedalEqFace::isTreadlePressed() const noexcept { return motion.isPressed(); }
 
-double PedalEqFace::nowMs() const
+void PedalEqFace::advanceTreadleForTests (double ms) { motion.advanceForTests (ms); }
+void PedalEqFace::holdTreadleForTests()              { motion.holdForTests(); }
+void PedalEqFace::releaseTreadleForTests (bool toggle) { releaseTreadle (toggle); }
+
+void PedalEqFace::repaintTreadle()
 {
-    return testClockMs >= 0.0 ? testClockMs : juce::Time::getMillisecondCounterHiRes();
-}
-
-void PedalEqFace::advanceTreadleForTests (double ms)
-{
-    if (testClockMs < 0.0)
-        testClockMs = juce::Time::getMillisecondCounterHiRes();   // from the real clock a key press started on
-
-    testClockMs += ms;
-    stepTreadle (testClockMs);
-}
-
-void PedalEqFace::holdTreadleForTests()
-{
-    if (testClockMs < 0.0)
-        testClockMs = 0.0;
-
-    pressTreadle();
-}
-
-void PedalEqFace::releaseTreadleForTests (bool toggle)
-{
-    releaseTreadle (toggle);
+    repaintFace (treadleHit.withTop (g7::frameTop).expanded (2.0f));
 }
 
 void PedalEqFace::pressTreadle()
 {
-    motion.pressed = true;
-    motion.fromAngle = motion.angle;
-    motion.startMs = nowMs();
-    startMoving();
-    repaintFace (treadleHit.withTop (g7::frameTop).expanded (2.0f));
+    motion.press();
 }
 
 void PedalEqFace::releaseTreadle (bool toggle)
 {
-    motion.pressed = false;
-    motion.fromAngle = motion.angle;
-    motion.startMs = nowMs();
-    startMoving();
-    repaintFace (treadleHit.withTop (g7::frameTop).expanded (2.0f));
+    motion.release();
 
     if (toggle && onTreadleToggled != nullptr)
         onTreadleToggled();   // the owner may rebuild things: last
-}
-
-void PedalEqFace::startMoving()
-{
-    motion.moving = true;
-
-    if (testClockMs < 0.0 && vblank.isEmpty())
-        vblank = juce::VBlankAttachment (this, [this] (double) { stepTreadle (nowMs()); });
-}
-
-void PedalEqFace::stopMovingSoon()
-{
-    motion.moving = false;
-
-    // Not from inside its own callback: let go of the attachment afterwards.
-    juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<PedalEqFace> (this)]
-    {
-        if (safe != nullptr && ! safe->motion.moving)
-            safe->vblank = {};
-    });
-}
-
-void PedalEqFace::stepTreadle (double now)
-{
-    if (! motion.moving)
-        return;
-
-    const auto elapsed = (float) (now - motion.startMs);
-    const auto old = frameForAngle (motion.angle);
-
-    if (motion.pressed)
-    {
-        const auto t = elapsed / (float) g7::pressDownMs;
-        motion.angle = motion.fromAngle + (g7::pressedAngle - motion.fromAngle) * cubicBezier (0.42f, 0.0f, 1.0f, 1.0f, t);
-
-        if (t >= 1.0f)
-        {
-            motion.angle = g7::pressedAngle;
-            stopMovingSoon();   // held down: stays at -9 until released
-        }
-    }
-    else
-    {
-        const auto t = elapsed / (float) g7::releaseMs;
-        motion.angle = motion.fromAngle * (1.0f - cubicBezier (0.3f, 1.6f, 0.5f, 1.0f, t));
-
-        if (t >= 1.0f)
-        {
-            motion.angle = 0.0f;
-            stopMovingSoon();
-        }
-    }
-
-    if (frameForAngle (motion.angle) != old || ! motion.moving)
-        repaintFace (treadleHit.withTop (g7::frameTop).expanded (2.0f));
 }
 
 //==============================================================================
@@ -700,8 +599,8 @@ void PedalEqFace::paintFrame (juce::Graphics& g) const
         return;
     }
 
-    const auto strip = juce::String ("g7/") + (motion.pressed ? "geq_treadle_down_strip.png" : "geq_treadle_strip.png");
-    const auto image = fxArt::frame (strip, frameForAngle (motion.angle), g7::treadleFrames, ! state.on);
+    const auto strip = juce::String ("g7/") + (motion.isPressed() ? "geq_treadle_down_strip.png" : "geq_treadle_strip.png");
+    const auto image = fxArt::frame (strip, motion.getFrame(), g7::treadleFrames, ! state.on);
 
     if (image.isValid())
     {
