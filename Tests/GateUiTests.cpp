@@ -209,12 +209,12 @@ public:
             expect (rowsOf (noAmp).contains (ChainStrip::gatePairText() + " (disabled)"), "no amp: the pair has nothing to go around");
         }
 
-        beginTest ("The latency limit for blocks: per computer (5 ms until changed), in Settings > Audio, amber in the status bar and the pre-show check");
+        beginTest ("The latency limit for blocks: per computer (10 ms until changed), in Settings > Audio, amber in the status bar and the pre-show check");
         {
             const auto folder = juce::File::createTempFile ("encore-limit");
             {
                 AppSettings settings (folder);
-                expectEquals (settings.getBlockLatencyLimitMs(), 5.0, "the default (Proposed)");
+                expectEquals (settings.getBlockLatencyLimitMs(), 10.0, "the default (Adrian, 9 Dec)");
                 settings.setBlockLatencyLimitMs (8.0);
                 settings.save();
             }
@@ -228,7 +228,7 @@ public:
 
             // Settings > Audio: the popup shows the limit and sets it.
             juce::AudioDeviceManager dm;
-            double limit = 5.0;
+            double limit = AppSettings::defaultBlockLatencyLimitMs;
             AudioSettingsView view (dm, {}, nullptr, [&limit] { return limit; }, [&limit] (double ms) { limit = ms; });
             view.setSize (1000, view.getIdealHeight());
             juce::ComboBox* popup = nullptr;
@@ -237,17 +237,17 @@ public:
                 if (auto* box = dynamic_cast<juce::ComboBox*> (c); box != nullptr && box->getTitle() == "Latency limit for blocks")
                     popup = box;
 
-            expect (popup != nullptr && popup->isVisible() && popup->getText() == "5 ms", "Latency limit for blocks: 5 ms");
+            expect (popup != nullptr && popup->isVisible() && popup->getText() == "10 ms", "Latency limit for blocks: 10 ms");
 
             if (popup != nullptr)
             {
                 expect (popup->getTooltip().startsWith ("Blocks that add more latency than this are shown amber"));
 
                 for (int i = 0; i < popup->getNumItems(); ++i)
-                    if (popup->getItemText (i) == "10 ms")
+                    if (popup->getItemText (i) == "5 ms")
                         popup->setSelectedId (popup->getItemId (i), juce::sendNotificationSync);
 
-                expectEquals (limit, 10.0);
+                expectEquals (limit, 5.0);
             }
 
             // The status bar's value turns amber.
@@ -270,8 +270,8 @@ public:
             facts.deviceType = "ASIO";
             facts.bufferSize = 64;
             facts.sampleRate = 48000.0;
-            facts.blockLatencyLimitMs = 5.0;
-            facts.patchBlockLatencyMs = { { "Crunch", 5.3 }, { "Clean", 1.0 } };
+            facts.blockLatencyLimitMs = 10.0;
+            facts.patchBlockLatencyMs = { { "Crunch", 12.0 }, { "Clean", 5.0 } };   // Linear Medium; the most look-ahead
             int warned = 0;
 
             for (const auto& r : runPreShowChecks (facts))

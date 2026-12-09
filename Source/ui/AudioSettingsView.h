@@ -64,7 +64,7 @@ private:
     kit::SegmentedControl bufferSizes;
     juce::ComboBox outputDevice, inputDevice, sampleRate, moreSizes;
     juce::TextButton controlPanel { "Control panel" }, resetCounters { "Reset counters" };
-    juce::ComboBox latencyLimit;   // "5 ms": a patch whose blocks add more shows amber
+    juce::ComboBox latencyLimit;   // "10 ms": a patch whose blocks add more shows amber
     std::function<double()> getLimit;
     std::function<void (double)> setLimit;
     juce::OwnedArray<juce::ToggleButton> inputs, outputs;

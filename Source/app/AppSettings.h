@@ -56,8 +56,9 @@ public:
     /** The latency limit for blocks (MODULES-PLAN §3.5; U2): the most
         latency a patch's blocks may add before it shows amber (the block
         header, the status bar, the pre-show check). Settings › Audio, per
-        computer, 5 ms until changed (Proposed). */
-    static constexpr double defaultBlockLatencyLimitMs = 5.0;
+        computer, 10 ms until changed (Adrian, 9 Dec: Natural phase, Linear
+        Low and the look-ahead stay normal; Linear Medium and up show amber). */
+    static constexpr double defaultBlockLatencyLimitMs = 10.0;
     static constexpr double minBlockLatencyLimitMs = 0.0, maxBlockLatencyLimitMs = 50.0;
     double getBlockLatencyLimitMs() const;
     void setBlockLatencyLimitMs (double ms);

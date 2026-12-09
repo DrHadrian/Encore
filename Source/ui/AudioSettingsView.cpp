@@ -3,6 +3,8 @@
 
 #include "ui/AudioSettingsView.h"
 
+#include "app/AppSettings.h"
+
 #include "ui/kit/StatusBadge.h"
 #include "ui/theme/EncoreFonts.h"
 #include "ui/theme/EncoreLookAndFeel.h"
@@ -51,7 +53,7 @@ AudioSettingsView::AudioSettingsView (juce::AudioDeviceManager& dm, const system
     latencyLimit.setTitle ("Latency limit for blocks");
     latencyLimit.setTooltip ("Blocks that add more latency than this are shown amber (the Studio Gate's look-ahead, the Studio EQ's Linear phase)");
     {
-        const auto now = getLimit != nullptr ? getLimit() : 5.0;
+        const auto now = getLimit != nullptr ? getLimit() : AppSettings::defaultBlockLatencyLimitMs;
         std::vector<double> steps (std::begin (latencyLimitSteps), std::end (latencyLimitSteps));
 
         if (std::find_if (steps.begin(), steps.end(), [now] (double v) { return std::abs (v - now) < 1.0e-6; }) == steps.end())
