@@ -157,10 +157,10 @@ public:
             }
 
             expectEquals (rows.joinIntoString (", "),
-                          juce::String ("[Amp & cab], Amp (NAM), Cab (IR), ---, Noise gate, EQ, Delay, ---, [[FX Units]], "
-                                        "<Dynamics>, Pedal Gate | S2, Studio Gate | X4, "
+                          "[Amp & cab], Amp (NAM), Cab (IR), ---, Noise gate, EQ, Delay, ---, [[FX Units]], "
+                                        "<Dynamics>, Pedal Gate | S2, Studio Gate | X4, " + ChainStrip::gatePairText() + ", "
                                         "<Filter & EQ>, Pedal EQ | G7, Studio EQ | Q24, "
-                                        "<Utility>, Engine probe"));
+                                        "<Utility>, Engine probe");
 
             // The FX UNITS and family headers can't be picked (JUCE's own section headers never can).
             for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)

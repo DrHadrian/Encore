@@ -74,6 +74,20 @@ public:
     static void addBlockTypes (juce::PopupMenu&, const std::vector<BlockType>& types,
                                std::function<void (const juce::String&)> onPick);
 
+    /** The Gate pair entry (U2, GATE-PLAN decision 21): "Gate pair (before +
+        after amp)…" after the units of Dynamics, while the Pedal Gate is
+        offered. Enabled only with an amp in the patch. */
+    struct GatePair
+    {
+        bool enabled = false;
+        std::function<void()> onPick;
+    };
+
+    static void addBlockTypes (juce::PopupMenu&, const std::vector<BlockType>& types,
+                               std::function<void (const juce::String&)> onPick, const GatePair& gatePair);
+
+    static juce::String gatePairText();   // "Gate pair (before + after amp)…"
+
     static constexpr int addMenuMinWidth = 220;   // fx-add-block-menu: room for the model names
     juce::Rectangle<int> getAddTileBounds() const noexcept { return addTile; }
 

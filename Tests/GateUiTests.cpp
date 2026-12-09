@@ -12,7 +12,9 @@
 #include "session/PatchBuilder.h"
 #include "session/PreShowCheck.h"
 #include "ui/AudioSettingsView.h"
+#include "ui/ChainStrip.h"
 #include "ui/kit/FxArt.h"
+#include "ui/kit/MenuHeader.h"
 #include "ui/kit/StatusBar.h"
 #include "ui/theme/EncoreFxTheme.h"
 #include "ui/theme/EncoreTheme.h"
@@ -30,6 +32,30 @@ namespace
         b.id = std::move (id);
         b.type = std::move (type);
         return b;
+    }
+
+    /** The Add block menu as rows of text ("[header]", "[[FX Units]]", "<family>", "item | model"). */
+    juce::StringArray rowsOf (const juce::PopupMenu& menu)
+    {
+        juce::StringArray rows;
+
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+        {
+            const auto& item = it.getItem();
+
+            if (item.isSeparator)
+                rows.add ("---");
+            else if (item.isSectionHeader)
+                rows.add ("[" + item.text + "]");
+            else if (auto* header = dynamic_cast<kit::MenuHeader*> (item.customComponent.get()))
+                rows.add ((header->getKind() == kit::MenuHeader::Kind::fxUnits ? "[[" : "<") + item.text
+                          + (header->getKind() == kit::MenuHeader::Kind::fxUnits ? "]]" : ">"));
+            else
+                rows.add (item.text + (item.shortcutKeyDescription.isNotEmpty() ? " | " + item.shortcutKeyDescription : juce::String())
+                          + (item.isEnabled ? juce::String() : juce::String (" (disabled)")));
+        }
+
+        return rows;
     }
 }
 
@@ -155,6 +181,28 @@ public:
             expect (blockNames::isEarlier (split, 0, 5), "before the split feeds path B");
             expect (! blockNames::isEarlier (split, 2, 5), "path A doesn't feed path B");
             expect (blockNames::isEarlier (split, 5, 4) && blockNames::isEarlier (split, 2, 4), "both paths feed what's after the merge");
+        }
+
+        beginTest ("The Add block menu at U2 (fx-add-block-menu-u2): Dynamics with the Pedal Gate, the Studio Gate and the Gate pair");
+        {
+            // The types as U2 leaves them: the gates visible, the Noise gate gone (decision 41); the Studio EQ still hidden.
+            std::vector<BlockType> atU2;
+
+            for (auto t : getBlockTypes())
+                if (t.id == "pedalGate" || t.id == "studioGate")
+                    atU2.push_back ((t.hidden = false, t));
+                else if (! t.hidden && t.id != "gate")
+                    atU2.push_back (t);
+
+            juce::PopupMenu menu;
+            ChainStrip::addBlockTypes (menu, atU2, nullptr, ChainStrip::GatePair { true, {} });
+            expectEquals (rowsOf (menu).joinIntoString (", "),
+                          "[Amp & cab], Amp (NAM), Cab (IR), ---, EQ, Delay, ---, [[FX Units]], <Dynamics>, Pedal Gate | S2, Studio Gate | X4, "
+                              + ChainStrip::gatePairText() + ", <Filter & EQ>, Pedal EQ | G7");
+
+            juce::PopupMenu noAmp;
+            ChainStrip::addBlockTypes (noAmp, atU2, nullptr, ChainStrip::GatePair { false, {} });
+            expect (rowsOf (noAmp).contains (ChainStrip::gatePairText() + " (disabled)"), "no amp: the pair has nothing to go around");
         }
 
         beginTest ("The latency limit for blocks: per computer (5 ms until changed), in Settings > Audio, amber in the status bar and the pre-show check");

@@ -527,6 +527,17 @@ void ChainStrip::showPathMenu (int row)
 void ChainStrip::addBlockTypes (juce::PopupMenu& menu, const std::vector<BlockType>& types,
                                 std::function<void (const juce::String&)> onPick)
 {
+    addBlockTypes (menu, types, std::move (onPick), GatePair {});
+}
+
+juce::String ChainStrip::gatePairText()
+{
+    return juce::String (juce::CharPointer_UTF8 ("Gate pair (before + after amp)\xe2\x80\xa6"));
+}
+
+void ChainStrip::addBlockTypes (juce::PopupMenu& menu, const std::vector<BlockType>& types,
+                                std::function<void (const juce::String&)> onPick, const GatePair& gatePair)
+{
     // fx-g7-README §9, §10.7 (target fx-add-block-menu): AMP & CAB; today's
     // effects as plain items, no header, until their FX Unit replaces them;
     // FX UNITS with a sub-header per family that has a unit, the model name
@@ -592,6 +603,15 @@ void ChainStrip::addBlockTypes (juce::PopupMenu& menu, const std::vector<BlockTy
 
         for (const auto* t : inFamily)
             add (*t);
+
+        // The Gate pair (GATE-PLAN decision 21): two Pedal Gates around the amp, offered with the Pedal Gate.
+        if (family == "Dynamics" && std::any_of (inFamily.begin(), inFamily.end(), [] (const BlockType* t) { return t->id == "pedalGate"; }))
+        {
+            juce::PopupMenu::Item item (gatePairText());
+            item.isEnabled = gatePair.enabled;
+            item.action = gatePair.onPick;
+            menu.addItem (std::move (item));
+        }
     }
 }
 
