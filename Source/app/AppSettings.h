@@ -53,6 +53,15 @@ public:
     bool getPedalEqCurveShown() const;
     void setPedalEqCurveShown (bool shown);
 
+    /** The latency limit for blocks (MODULES-PLAN §3.5; U2): the most
+        latency a patch's blocks may add before it shows amber (the block
+        header, the status bar, the pre-show check). Settings › Audio, per
+        computer, 5 ms until changed (Proposed). */
+    static constexpr double defaultBlockLatencyLimitMs = 5.0;
+    static constexpr double minBlockLatencyLimitMs = 0.0, maxBlockLatencyLimitMs = 50.0;
+    double getBlockLatencyLimitMs() const;
+    void setBlockLatencyLimitMs (double ms);
+
     float getMasterGainDecibels() const;
     void setMasterGainDecibels (float dB);
 

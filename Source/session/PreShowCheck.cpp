@@ -323,6 +323,14 @@ std::vector<PreShowCheckResult> runPreShowChecks (const PreShowFacts& f)
                  + (bufferStatus == Status::ok ? juce::String() : juce::String (" - 64 or 128 feels best to play")),
              bufferStatus == Status::ok ? Fix::none : Fix::audioSettings);
 
+        // The latency the blocks add, against this computer's limit (MODULES-PLAN §3.5).
+        for (const auto& [name, ms] : f.patchBlockLatencyMs)
+            if (ms > f.blockLatencyLimitMs + 1.0e-6)
+                add (Status::warning, quoted (name) + ": its blocks add " + juce::String (ms, 1) + " ms",
+                     "Over this computer's latency limit for blocks (" + juce::String (f.blockLatencyLimitMs, 1)
+                         + " ms, Settings " + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xba")) + " Audio): a look-ahead or a Linear phase adds it.",
+                     Fix::audioSettings);
+
         if (f.sampleRate > 50000.0)
             add (Status::warning, "High sample rate", "Twice the CPU for no audible gain on stage: 44.1 or 48 kHz is plenty.", Fix::audioSettings);
 

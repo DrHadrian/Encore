@@ -160,6 +160,11 @@ public:
     /** Patches whose split paths are too far apart to line up. */
     juce::StringArray getUnalignedPatches() const;
 
+    /** The latency each built patch's blocks add (look-ahead, Linear phase),
+        in samples at the chain's rate, by patch name A-Z (the pre-show check's
+        latency limit). Message thread. */
+    std::vector<std::pair<juce::String, int>> getPatchBlockLatencies() const;
+
     /** The patch of a key (a library patch's id, or a cue's own), or null. */
     const PatchModel* getPatch (const juce::String& patchKey) const   { return findPatchForKey (patchKey); }
 

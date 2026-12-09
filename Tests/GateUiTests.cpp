@@ -6,9 +6,14 @@
 // target's name (fx-s2-*, fx-x4-*, fx-gate-*), for docs/design/tools/ui-compare.py.
 
 
+#include "app/AppSettings.h"
+#include "platform/SystemTuning.h"
 #include "session/BlockNames.h"
 #include "session/PatchBuilder.h"
+#include "session/PreShowCheck.h"
+#include "ui/AudioSettingsView.h"
 #include "ui/kit/FxArt.h"
+#include "ui/kit/StatusBar.h"
 #include "ui/theme/EncoreFxTheme.h"
 #include "ui/theme/EncoreTheme.h"
 
@@ -150,6 +155,82 @@ public:
             expect (blockNames::isEarlier (split, 0, 5), "before the split feeds path B");
             expect (! blockNames::isEarlier (split, 2, 5), "path A doesn't feed path B");
             expect (blockNames::isEarlier (split, 5, 4) && blockNames::isEarlier (split, 2, 4), "both paths feed what's after the merge");
+        }
+
+        beginTest ("The latency limit for blocks: per computer (5 ms until changed), in Settings > Audio, amber in the status bar and the pre-show check");
+        {
+            const auto folder = juce::File::createTempFile ("encore-limit");
+            {
+                AppSettings settings (folder);
+                expectEquals (settings.getBlockLatencyLimitMs(), 5.0, "the default (Proposed)");
+                settings.setBlockLatencyLimitMs (8.0);
+                settings.save();
+            }
+            {
+                AppSettings settings (folder);
+                expectEquals (settings.getBlockLatencyLimitMs(), 8.0, "kept on this computer");
+                settings.setBlockLatencyLimitMs (500.0);
+                expectEquals (settings.getBlockLatencyLimitMs(), AppSettings::maxBlockLatencyLimitMs, "within its range");
+            }
+            folder.deleteRecursively();
+
+            // Settings > Audio: the popup shows the limit and sets it.
+            juce::AudioDeviceManager dm;
+            double limit = 5.0;
+            AudioSettingsView view (dm, {}, nullptr, [&limit] { return limit; }, [&limit] (double ms) { limit = ms; });
+            view.setSize (1000, view.getIdealHeight());
+            juce::ComboBox* popup = nullptr;
+
+            for (auto* c : view.getChildren())
+                if (auto* box = dynamic_cast<juce::ComboBox*> (c); box != nullptr && box->getTitle() == "Latency limit for blocks")
+                    popup = box;
+
+            expect (popup != nullptr && popup->isVisible() && popup->getText() == "5 ms", "Latency limit for blocks: 5 ms");
+
+            if (popup != nullptr)
+            {
+                expect (popup->getTooltip().startsWith ("Blocks that add more latency than this are shown amber"));
+
+                for (int i = 0; i < popup->getNumItems(); ++i)
+                    if (popup->getItemText (i) == "10 ms")
+                        popup->setSelectedId (popup->getItemId (i), juce::sendNotificationSync);
+
+                expectEquals (limit, 10.0);
+            }
+
+            // The status bar's value turns amber.
+            kit::StatusBar bar;
+            bar.setItems ({ { "9.4 ms", "Round trip", 0, 0, true } });
+            bar.setSize (bar.getIdealWidth(), kit::StatusBar::heightFor (false));
+            const auto image = bar.createComponentSnapshot (bar.getLocalBounds(), false, 1.0f);
+            int amberish = 0;
+
+            for (int y = image.getHeight() / 2; y < image.getHeight(); ++y)
+                for (int x = 0; x < image.getWidth(); ++x)
+                    if (const auto p = image.getPixelAt (x, y); p.getRed() > 200 && p.getGreen() > 140 && p.getBlue() < 120)
+                        ++amberish;
+
+            expect (amberish > 10, "the round trip in amber");
+
+            // The pre-show check: a patch whose blocks add more than the limit warns, and points at Settings > Audio.
+            PreShowFacts facts;
+            facts.deviceOpen = facts.callbacksRunning = true;
+            facts.deviceType = "ASIO";
+            facts.bufferSize = 64;
+            facts.sampleRate = 48000.0;
+            facts.blockLatencyLimitMs = 5.0;
+            facts.patchBlockLatencyMs = { { "Crunch", 5.3 }, { "Clean", 1.0 } };
+            int warned = 0;
+
+            for (const auto& r : runPreShowChecks (facts))
+                if (r.title.contains ("its blocks add"))
+                {
+                    ++warned;
+                    expect (r.title.startsWith (juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x9c")) + "Crunch"), r.title);
+                    expect (r.status == PreShowCheckResult::Status::warning && r.fix == PreShowCheckResult::Fix::audioSettings);
+                }
+
+            expectEquals (warned, 1, "only the patch over the limit");
         }
 
     }

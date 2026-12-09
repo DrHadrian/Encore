@@ -40,11 +40,39 @@ namespace
     }
 }
 
-AudioSettingsView::AudioSettingsView (juce::AudioDeviceManager& dm, const system::TuningReport& report, std::function<void()> reset)
-    : deviceManager (dm), tuning (report)
+AudioSettingsView::AudioSettingsView (juce::AudioDeviceManager& dm, const system::TuningReport& report, std::function<void()> reset,
+                                      std::function<double()> limit, std::function<void (double)> changeLimit)
+    : deviceManager (dm), tuning (report), getLimit (std::move (limit)), setLimit (std::move (changeLimit))
 {
-    for (auto* group : { &deviceGroup, &channelsGroup, &tuningGroup, &statusGroup, &tipGroup })
+    for (auto* group : { &deviceGroup, &channelsGroup, &tuningGroup, &statusGroup, &tipGroup, &limitGroup })
         addAndMakeVisible (group);
+
+    // The latency limit for blocks (MODULES-PLAN §3.5, U2): steps, the current value kept if it's between them.
+    latencyLimit.setTitle ("Latency limit for blocks");
+    latencyLimit.setTooltip ("Blocks that add more latency than this are shown amber (the Studio Gate's look-ahead, the Studio EQ's Linear phase)");
+    {
+        const auto now = getLimit != nullptr ? getLimit() : 5.0;
+        std::vector<double> steps (std::begin (latencyLimitSteps), std::end (latencyLimitSteps));
+
+        if (std::find_if (steps.begin(), steps.end(), [now] (double v) { return std::abs (v - now) < 1.0e-6; }) == steps.end())
+            steps.insert (std::upper_bound (steps.begin(), steps.end(), now), now);
+
+        for (size_t i = 0; i < steps.size(); ++i)
+        {
+            latencyLimit.addItem (juce::String (steps[i], steps[i] == std::floor (steps[i]) ? 0 : 1) + " ms", (int) i + 1);
+
+            if (std::abs (steps[i] - now) < 1.0e-6)
+                latencyLimit.setSelectedId ((int) i + 1, juce::dontSendNotification);
+        }
+
+        latencyLimit.onChange = [this, steps]
+        {
+            const auto index = latencyLimit.getSelectedId() - 1;
+
+            if (setLimit != nullptr && juce::isPositiveAndBelow (index, (int) steps.size()))
+                setLimit (steps[(size_t) index]);
+        };
+    }
 
     driverTypes.setTitle ("Driver type");
     driverTypes.onChange = [this]
@@ -119,7 +147,7 @@ AudioSettingsView::AudioSettingsView (juce::AudioDeviceManager& dm, const system
     resetCounters.onClick = [reset = std::move (reset)] { if (reset != nullptr) reset(); };
 
     for (auto* c : std::initializer_list<juce::Component*> { &driverTypes, &outputDevice, &inputDevice, &sampleRate, &bufferSizes, &moreSizes,
-                                                             &controlPanel, &resetCounters })
+                                                             &controlPanel, &resetCounters, &latencyLimit })
     {
         noFocus (*c);
         addChildComponent (c);
@@ -127,6 +155,7 @@ AudioSettingsView::AudioSettingsView (juce::AudioDeviceManager& dm, const system
 
     driverTypes.setVisible (true);
     resetCounters.setVisible (true);
+    latencyLimit.setVisible (true);
 
     deviceManager.addChangeListener (this);
     refresh();
@@ -344,6 +373,7 @@ int AudioSettingsView::channelsBoxHeight() const
 int AudioSettingsView::getIdealHeight() const
 {
     const auto noteH = juce::roundToInt (font (type::noteText).getHeight()) + size::checkHeadGap;
+    // (The right column, Status + Tip + the latency limit, is shorter than the left.)
     return size::settingsPadTop + size::groupTitleH + deviceBoxHeight() + size::groupGap + size::groupTitleH + channelsBoxHeight()
            + noteH + size::groupGap + size::groupTitleH + 2 * size::groupPad + 3 * size::tuningRowH - size::tuningRowH / 2 + size::groupGap;
 }
@@ -413,6 +443,14 @@ void AudioSettingsView::resized()
 
     right.removeFromTop (size::groupGap);
     tipGroup.setBounds (right.removeFromTop (kit::Group::heightFor (2 * size::groupPad + 3 * size::helpLineH)));
+
+    // LATENCY LIMIT FOR BLOCKS: the popup, then its note (paintOverChildren).
+    right.removeFromTop (size::groupGap);
+    limitGroup.setBounds (right.removeFromTop (kit::Group::heightFor (2 * size::groupPad + size::buttonHeight + size::deviceRowGap + 2 * size::helpLineH)));
+    {
+        const auto box = limitGroup.getBoxBounds() + limitGroup.getPosition();
+        latencyLimit.setBounds (box.getX() + size::groupPad, box.getY() + size::groupPad, size::ratePopupW, size::buttonHeight + size::buttonDrop);
+    }
 }
 
 void AudioSettingsView::paintOverChildren (juce::Graphics& g)
@@ -566,6 +604,16 @@ void AudioSettingsView::paintOverChildren (juce::Graphics& g)
         g.setColour (paint::c (colour::textSecondary));
         g.setFont (font (type::helpText));
         g.drawFittedText (tip, box, juce::Justification::topLeft, 3, 1.0f);
+    }
+
+    // Latency limit for blocks: what it does, under the popup.
+    {
+        static const juce::String limitNote ("A patch whose blocks add more (the Studio Gate's look-ahead, the Studio EQ's Linear phase) "
+                                             "shows its latency amber, here and in the pre-show check.");
+        const auto box = (limitGroup.getBoxBounds() + limitGroup.getPosition()).reduced (size::groupPad);
+        g.setColour (paint::c (colour::textSecondary));
+        g.setFont (font (type::helpText));
+        g.drawFittedText (limitNote, box.withTrimmedTop (size::buttonHeight + size::buttonDrop + size::deviceRowGap), juce::Justification::topLeft, 2, 1.0f);
     }
 }
 

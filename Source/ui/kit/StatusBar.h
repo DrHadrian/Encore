@@ -20,6 +20,7 @@ public:
         juce::String value, label;
         int minWidth = 0;   // the value's room: keeps the layout still while values change
         int maxWidth = 0;   // 0: as wide as the text; else longer text is cut with "..."
+        bool warning = false;   // the value in amber (e.g. the round trip while the blocks add more than this computer's limit)
 
         bool operator== (const Item&) const = default;
     };

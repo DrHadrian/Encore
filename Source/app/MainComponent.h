@@ -94,6 +94,12 @@ public:
     void openPluginWindow (PluginBlock&);
     bool isShowingPluginWindow (const juce::String& blockId) const { return pluginWindows.count (blockId) > 0; }
 
+    /** The playing patch's blocks add more latency than this computer's
+        limit (Settings › Audio, MODULES-PLAN §3.5): the round trip, the
+        blocks' latency chips and the pre-show check show amber. */
+    bool isBlockLatencyOverLimit() const noexcept { return blockLatencyMs > blockLatencyLimitMs + 1.0e-6; }
+    double getBlockLatencyMs() const noexcept     { return blockLatencyMs; }
+
     /** The Show menu (the Show ▾ button opens it). */
     juce::PopupMenu buildShowMenu();
 
@@ -276,6 +282,10 @@ private:
     juce::String warning, systemText, mutedOutputsText;
     bool systemProblem = false;
     double roundTripMs = 0.0, sampleRate = 0.0;
+    double blockLatencyMs = 0.0;        // what the playing patch's blocks add (look-ahead, Linear phase)
+    double blockLatencyLimitMs = AppSettings::defaultBlockLatencyLimitMs;   // this computer's (Settings › Audio)
+    int lastChainLatency = -1;          // samples, to notice a change on the timer
+    bool latencyWarningShown = false;   // the status bar's round trip is amber
     juce::String stageDeviceLine, footswitchLine;   // the stage footer (SCREENS.md §3.4)
 
     // Open settings windows (closed before the things they edit go away).

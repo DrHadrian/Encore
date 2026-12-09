@@ -55,6 +55,11 @@ struct PreShowFacts
     RoutingConfig routing = makeDefaultRouting();   // this computer's
     std::vector<PatchRouting> patchRouting;  // the patches the show plays
     juce::StringArray unalignedPatches;      // split paths too far apart to line up
+
+    // Latency the blocks add (MODULES-PLAN §3.5): this computer's limit and each
+    // patch's blocks (look-ahead, Linear phase), ms; sorted by name.
+    double blockLatencyLimitMs = 5.0;
+    std::vector<std::pair<juce::String, double>> patchBlockLatencyMs;
     int deviceInputChannels = -1, deviceOutputChannels = -1;   // -1: no device
     juce::uint64 switchedOnInputs = ~(juce::uint64) 0, switchedOnOutputs = ~(juce::uint64) 0;   // bit n: channel n + 1
 

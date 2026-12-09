@@ -200,7 +200,7 @@ void StatusBar::paint (juce::Graphics& g)
             break;
 
         paint::text (g, s.caps, cell.withHeight (labelHeight), labelStyle (isStage), colour::statusBarLabel);
-        paint::text (g, s.item.value, cell.withTrimmedTop (labelHeight), valueStyle (isStage), colour::statusBarText);
+        paint::text (g, s.item.value, cell.withTrimmedTop (labelHeight), valueStyle (isStage), s.item.warning ? colour::amber : colour::statusBarText);
     }
 }
 

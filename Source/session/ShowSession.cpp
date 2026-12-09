@@ -529,6 +529,17 @@ juce::StringArray ShowSession::getUnalignedPatches() const
     return names;
 }
 
+std::vector<std::pair<juce::String, int>> ShowSession::getPatchBlockLatencies() const
+{
+    std::map<juce::String, int> byName;
+
+    for (const auto& [key, chain] : chains)
+        if (const auto* patch = findPatchForKey (key))
+            byName[patch->name] = juce::jmax (byName[patch->name], chain->getLatencySamples());
+
+    return { byName.begin(), byName.end() };
+}
+
 void ShowSession::installChain (const juce::String& key, std::unique_ptr<Chain> chain)
 {
     // Its input and sends before it can be heard.

@@ -20,6 +20,7 @@ namespace keys
     static constexpr auto settingsTab = "settingsTab";
     static constexpr auto routing     = "routing";
     static constexpr auto pedalEqCurve = "pedalEqCurveShown";
+    static constexpr auto blockLatencyLimit = "blockLatencyLimitMs";
     static constexpr auto mixerView = "mixerViewOpen";   // replaces "outputStripsFull" (v3.2: the Compact | Full toggle is gone)
 }
 
@@ -104,6 +105,17 @@ bool AppSettings::hasRouting() const
 
 bool AppSettings::getMixerViewOpen() const           { return file().getBoolValue (keys::mixerView, false); }
 void AppSettings::setMixerViewOpen (bool open)       { file().setValue (keys::mixerView, open); }
+double AppSettings::getBlockLatencyLimitMs() const
+{
+    return juce::jlimit (minBlockLatencyLimitMs, maxBlockLatencyLimitMs,
+                         file().getDoubleValue (keys::blockLatencyLimit, defaultBlockLatencyLimitMs));
+}
+
+void AppSettings::setBlockLatencyLimitMs (double ms)
+{
+    file().setValue (keys::blockLatencyLimit, juce::jlimit (minBlockLatencyLimitMs, maxBlockLatencyLimitMs, ms));
+}
+
 bool AppSettings::getPedalEqCurveShown() const       { return file().getBoolValue (keys::pedalEqCurve, true); }
 void AppSettings::setPedalEqCurveShown (bool shown)  { file().setValue (keys::pedalEqCurve, shown); }
 

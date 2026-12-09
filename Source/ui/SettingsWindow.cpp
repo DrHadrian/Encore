@@ -55,7 +55,9 @@ SettingsWindow::SettingsWindow (juce::AudioDeviceManager& dm, const system::Tuni
                                 MidiRouter& router, AppSettings& settings, ShowSession& session, PluginCatalog& catalog,
                                 std::function<void()> applyBindings, std::function<void()> applyOutput, std::function<void()> close)
     : frame ("Settings", "Close settings"),
-      audio (dm, tuning, std::move (resetCounters)),
+      audio (dm, tuning, std::move (resetCounters),
+             [&settings] { return settings.getBlockLatencyLimitMs(); },
+             [&settings] (double ms) { settings.setBlockLatencyLimitMs (ms); }),
       midi (dm, router, settings, session, std::move (applyBindings), std::move (applyOutput)),
       plugins (catalog)
 {

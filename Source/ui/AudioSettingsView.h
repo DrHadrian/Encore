@@ -29,7 +29,13 @@ public:
         bool operator== (const Status&) const = default;
     };
 
-    AudioSettingsView (juce::AudioDeviceManager&, const system::TuningReport&, std::function<void()> resetCounters);
+    /** limit / setLimit: this computer's latency limit for blocks, ms
+        (MODULES-PLAN §3.5; AppSettings). Either may be empty (tests). */
+    AudioSettingsView (juce::AudioDeviceManager&, const system::TuningReport&, std::function<void()> resetCounters,
+                       std::function<double()> limit = {}, std::function<void (double)> setLimit = {});
+
+    /** The steps the latency limit offers, ms. */
+    static constexpr double latencyLimitSteps[] = { 1.0, 2.0, 3.0, 5.0, 8.0, 10.0, 15.0, 20.0, 30.0, 50.0 };
     ~AudioSettingsView() override;
 
     void setStatus (const Status&);
@@ -51,13 +57,16 @@ private:
     const system::TuningReport tuning;
 
     kit::Group deviceGroup { "Device" }, channelsGroup { "Active channels" }, tuningGroup { juce::String (juce::CharPointer_UTF8 ("Windows live tuning \xc2\xb7 automatic")) },
-               statusGroup { "Status" }, tipGroup { "Tip" };
+               statusGroup { "Status" }, tipGroup { "Tip" }, limitGroup { "Latency limit for blocks" };
 
     // Driver type: a popup (Windows offers up to four, with long names).
     juce::ComboBox driverTypes;
     kit::SegmentedControl bufferSizes;
     juce::ComboBox outputDevice, inputDevice, sampleRate, moreSizes;
     juce::TextButton controlPanel { "Control panel" }, resetCounters { "Reset counters" };
+    juce::ComboBox latencyLimit;   // "5 ms": a patch whose blocks add more shows amber
+    std::function<double()> getLimit;
+    std::function<void (double)> setLimit;
     juce::OwnedArray<juce::ToggleButton> inputs, outputs;
     std::vector<int> shownSizes;
 

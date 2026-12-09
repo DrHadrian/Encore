@@ -478,6 +478,7 @@ MainComponent::MainComponent (AppSettings& s, std::unique_ptr<juce::AudioIODevic
     keepKeysForTheShow (*this);
 
     refreshInputChoices();
+    blockLatencyLimitMs = settings.getBlockLatencyLimitMs();
     refreshStatus();
     refreshSystemStatus();
     refreshShowStatus();
@@ -1387,6 +1388,11 @@ PreShowFacts MainComponent::gatherPreShowFacts()
     f.routing = engine.getRouting();
     f.patchRouting = describePatchRouting (session->getShow());
     f.unalignedPatches = session->getUnalignedPatches();
+    f.blockLatencyLimitMs = blockLatencyLimitMs;
+
+    if (f.sampleRate > 0.0)
+        for (const auto& [name, samples] : session->getPatchBlockLatencies())
+            f.patchBlockLatencyMs.push_back ({ name, 1000.0 * samples / f.sampleRate });
 
     if (f.deviceOpen)
     {
@@ -2091,6 +2097,13 @@ void MainComponent::refreshStatus()
 
     sampleRate = rate;
     roundTripMs = rate > 0.0 ? 1000.0 * (inLatency + outLatency + chainLatency) / rate : 0.0;
+    blockLatencyMs = rate > 0.0 ? 1000.0 * chainLatency / rate : 0.0;
+    lastChainLatency = chainLatency;
+
+    if (isBlockLatencyOverLimit())
+        latencyLine.setTooltip (latencyLine.getTooltip() + "\nThe blocks add " + juce::String (blockLatencyMs, 1)
+                                + " ms, over this computer's limit of " + juce::String (blockLatencyLimitMs, 1) + " ms (Settings > Audio)");
+
     refreshStatusBar();
 
     if (typeName != "ASIO")
@@ -2118,10 +2131,11 @@ void MainComponent::refreshStatusBar()
     if (name.isEmpty() && patch != nullptr)
         name = patch->name;
 
+    latencyWarningShown = isBlockLatencyOverLimit();
     statusBar.setItems ({
         { (playing ? juce::String (cue + 1) : dash) + " / " + juce::String ((int) cues.size()), words.item, 0 },
         { name.isNotEmpty() ? name : dash, "Patch " + (patch != nullptr ? patch->name : dash), size::lcdMinPatch, size::lcdNameMaxW },
-        { roundTripMs > 0.0 ? juce::String (roundTripMs, 1) + " ms" : dash, "Round trip", 0 },
+        { roundTripMs > 0.0 ? juce::String (roundTripMs, 1) + " ms" : dash, "Round trip", 0, 0, isBlockLatencyOverLimit() },
         { sampleRate > 0.0 ? juce::String (sampleRate / 1000.0, 1) + "k" : dash, "Rate", 0 },
     });
 
@@ -2185,6 +2199,15 @@ void MainComponent::timerCallback()
         && juce::Component::getCurrentlyModalComponent() == nullptr && juce::Process::isForegroundProcess()
         && ! isPluginWindowActive())
         grabKeyboardFocus();
+
+    // The latency the blocks add moved (look-ahead switched, a Linear phase), or the limit did.
+    if (frameCounter % 15 == 0)
+        blockLatencyLimitMs = settings.getBlockLatencyLimitMs();
+
+    if (auto* chain = engine.getChain(); chain != nullptr && chain == chainStrip->getChain()
+                                         && (chain->getLatencySamples() != lastChainLatency
+                                             || isBlockLatencyOverLimit() != latencyWarningShown))
+        refreshStatus();
 
     // A newly built chain arrived (patch selected, block added...).
     if (auto* chain = engine.getChain(); chain != chainStrip->getChain())
