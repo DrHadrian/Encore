@@ -5,8 +5,12 @@
 // (docs/design/reference/fx-gates-README.md). Each state is rendered under its
 // target's name (fx-s2-*, fx-x4-*, fx-gate-*), for docs/design/tools/ui-compare.py.
 
+#include "AllocationCounter.h"
 
 #include "app/AppSettings.h"
+#include "engine/blocks/PedalGateBlock.h"
+#include "engine/core/Realtime.h"
+#include "ui/GateFeed.h"
 #include "platform/SystemTuning.h"
 #include "session/BlockNames.h"
 #include "session/PatchBuilder.h"
@@ -281,6 +285,68 @@ public:
             expectEquals (warned, 1, "only the patch over the limit");
         }
 
+        beginTest ("One feed per gate: two views draw the same frames, nothing is popped while no view shows, no allocation after the ring");
+        {
+            PedalGateBlock s2;
+            s2.prepare ({ 48000.0, 64 });
+            s2.reset();
+            std::vector<float> buffer (64);
+            auto level = -60.0f;
+            const auto play = [&] (int blocks)
+            {
+                for (int b = 0; b < blocks; ++b)
+                {
+                    for (int i = 0; i < 64; ++i)
+                        buffer[(size_t) i] = juce::Decibels::decibelsToGain (level) * (i % 2 == 0 ? 1.0f : -1.0f);
+
+                    level = juce::jmin (-6.0f, level + 0.1f);
+                    float* ch[] = { buffer.data() };
+                    s2.process (ch, 1, 64, {});
+                }
+            };
+
+            expectEquals (GateFeed::numFeeds(), 0);
+            expect (! s2.isDisplayActive());
+
+            {
+                const GateFeed::Viewer stage (s2), tile (s2);
+                expect (&stage.feed() == &tile.feed(), "one feed for both views");
+                expect (s2.isDisplayActive(), "active while a view shows it");
+                expectEquals (GateFeed::numFeeds(), 1);
+
+                play (75 * 4);   // 400 ms: 80 frames
+                const auto before = realtimeAllocationCount();
+                {
+                    const rt::ScopedRealtimeSection counted;   // counts the pump's allocations (none: the ring exists)
+                    GateFeed::pumpAll();
+                }
+                expectEquals (realtimeAllocationCount() - before, 0);
+                expectEquals (stage.feed().size(), 80);
+
+                // Over 4 s the ring keeps the newest 800, oldest first.
+                const auto generation = stage.feed().getGeneration();
+                for (int second = 0; second < 5; ++second)   // 5 s, pumped as the timer would (the engine's FIFO holds 2.5 s)
+                {
+                    play (75 * 10);
+                    GateFeed::pumpAll();
+                }
+                expect (stage.feed().getGeneration() != generation, "new frames: views repaint");
+                expectEquals (tile.feed().size(), GateFeed::ringFrames);
+                auto rising = true;
+
+                for (int i = 1; i < tile.feed().size(); ++i)
+                    rising = rising && tile.feed().at (i).inputDb >= tile.feed().at (i - 1).inputDb - 0.01f;
+
+                expect (rising, "oldest first, in order");
+                expectWithinAbsoluteError (tile.feed().newest().inputDb, -6.0f, 0.2f, "the newest frame last");
+            }
+
+            expectEquals (GateFeed::numFeeds(), 0, "no view: the feed goes");
+            expect (! s2.isDisplayActive(), "and the engine stops pushing");
+            play (75);
+            GateBlock::DisplayFrame frame;
+            expect (! s2.popDisplayFrame (frame), "nothing waiting, nothing popped");
+        }
     }
 };
 
