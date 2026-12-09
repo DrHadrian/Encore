@@ -475,6 +475,8 @@ target_sources(EncoreUi PRIVATE
     Source/ui/PedalEqCurveData.cpp
     Source/ui/GateFeed.cpp
     Source/ui/GateFeed.h
+    Source/ui/GateDisplay.cpp
+    Source/ui/GateDisplay.h
     Source/ui/PedalEqCurveData.h
     Source/ui/PedalEqStage.cpp
     Source/ui/PedalEqStage.h

@@ -10,6 +10,7 @@
 #include "app/AppSettings.h"
 #include "engine/blocks/PedalGateBlock.h"
 #include "engine/core/Realtime.h"
+#include "ui/GateDisplay.h"
 #include "ui/GateFeed.h"
 #include "platform/SystemTuning.h"
 #include "session/BlockNames.h"
@@ -93,6 +94,85 @@ namespace
             }
 
         return sum / (3.0 * area.getWidth() * area.getHeight());
+    }
+
+    /** The boards' recorded playing (S2Edit / X4Edit gSim, gRun): 4 s in 160 steps of 25 ms,
+        palm-mute chugs, a fast run, a held chord, over a noise floor. */
+    struct BoardSim
+    {
+        static std::function<double()> rand (juce::uint32 seed)
+        {
+            return [s = seed]() mutable { s = s * 1664525u + 1013904223u; return (double) s / 4294967296.0; };
+        }
+
+        static std::vector<double> levels (int n, juce::uint32 seed, double floor, double lift)
+        {
+            static const double events[][3] { { 6, -16, 3.2 }, { 14, -17, 3.4 }, { 22, -15, 3.0 }, { 30, -18, 3.6 }, { 44, -14, 1.6 },
+                                               { 70, -20, 5.5 }, { 74, -21, 5.5 }, { 78, -20, 5.5 }, { 82, -19, 5.5 }, { 100, -12, 0.55 } };
+            auto r = rand (seed);
+            std::vector<double> lv;
+
+            for (int i = 0; i < n; ++i)
+            {
+                const auto noise = floor + (r() - 0.5) * 4.0;
+                auto sig = -140.0;
+
+                for (const auto& e : events)
+                    if (i >= e[0])
+                        sig = std::max (sig, e[1] + lift - (i - e[0]) * e[2]);
+
+                lv.push_back (10.0 * std::log10 (std::pow (10.0, noise / 10.0) + std::pow (10.0, sig / 10.0)));
+            }
+
+            return lv;
+        }
+
+        /** gRun's gate mode: the gain in dB per step. */
+        static std::vector<double> gate (const std::vector<double>& key, double thr, double hyst, int holdSteps, double rel, double att, double range)
+        {
+            std::vector<double> g;
+            bool open = true;
+            int hold = 0;
+            double gain = 0.0;
+
+            for (const auto x : key)
+            {
+                if (x >= thr) { open = true; hold = holdSteps; }
+                else if (open && x < thr - hyst) { if (hold > 0) --hold; else open = false; }
+
+                const auto target = open ? 0.0 : range;
+                gain = target > gain ? std::min (target, gain + att) : std::max (target, gain - rel);
+                g.push_back (gain);
+            }
+
+            return g;
+        }
+
+        static std::vector<GateDisplay::Frame> frames (const std::vector<double>& input, const std::vector<double>& key, const std::vector<double>& g)
+        {
+            std::vector<GateDisplay::Frame> out;
+
+            for (size_t i = 0; i < input.size(); ++i)
+            {
+                GateDisplay::Frame f;
+                f.inputDb = (float) input[i];
+                f.keyDb = (float) key[i];
+                f.outputDb = (float) std::max (-90.0, input[i] + g[i]);
+                f.reductionDb = (float) -g[i];
+                f.open = g[i] > -3.0;
+                out.push_back (f);
+            }
+
+            return out;
+        }
+    };
+
+    /** board S2Edit's history: Detect Guitar (floor -78), Threshold 4.0 (-66 dB), Decay 3.0, Hard. */
+    std::vector<GateDisplay::Frame> s2BoardFrames (double thresholdKnob = 4.0, double decayKnob = 3.0, bool soft = false)
+    {
+        const auto key = BoardSim::levels (160, 5, -78.0, 0.0), input = BoardSim::levels (160, 5, -62.0, 6.0);
+        const auto relSteps = 20.0 * std::pow (40.0, decayKnob / 10.0) / 25.0, range = soft ? -15.0 : -90.0;
+        return BoardSim::frames (input, key, BoardSim::gate (key, -78.0 + thresholdKnob * 3.0, 6.0, 1, std::abs (range) / std::max (1.0, relSteps), 200.0, range));
     }
 
     /** The S2 as board S2Edit draws it (fx-s2-on): Threshold 4.0 on EXP 1, Decay 3.0, Detect Guitar, Hard, on, open. */
@@ -524,6 +604,154 @@ public:
             expect (! self && ! children && face.getKnob (0) == nullptr);
             const auto drawn = face.createComponentSnapshot (face.getLocalBounds(), false, 1.0f);
             expect (drawn.isValid() && drawn.getWidth() == kit::PedalGateFace::boundsFor (0.4f).getWidth());
+        }
+
+        beginTest ("The S2's gate display against the targets' display (on, off, frozen, follower, drag), from the board's recorded feed");
+        {
+            const ScopedEncoreLook look;
+            const juce::String minus (juce::CharPointer_UTF8 ("\xe2\x88\x92")), dot (juce::CharPointer_UTF8 (" \xc2\xb7 "));
+
+            struct Case { const char* target; std::function<void (GateDisplay&)> set; };
+            const auto lines = [&] (const juce::String& thresholdTail, const juce::String& floorTail)
+            {
+                GateDisplay::Lines l;
+                l.thresholdDb = -66.0f;
+                l.thresholdText = "Threshold " + minus + "66 dB" + dot + thresholdTail;
+                l.floorDb = -78.0f;
+                l.floorText = "Noise floor " + minus + "78 dB" + dot + floorTail;
+                return l;
+            };
+            const Case cases[] {
+                { "fx-s2-on", [&] (GateDisplay& d) { d.setLines (lines ("12 dB above the noise floor", "learned")); } },
+                { "fx-s2-off", [&] (GateDisplay& d) { d.setLines (lines ("12 dB above the noise floor", "learned")); d.setOn (false); } },
+                { "fx-s2-frozen", [&] (GateDisplay& d)
+                  {
+                      d.setLines (lines ("12 dB above the noise floor", "learning frozen"));
+                      d.setChip ("Learning frozen" + dot + "tuner open", false);
+                  } },
+                { "fx-s2-follower", [&] (GateDisplay& d)
+                  {
+                      d.setFramesForTests (s2BoardFrames (4.0, 2.0));
+                      d.setLines (lines ("from Pedal Gate 1", "learned"));
+                  } },
+                { "fx-s2-drag", [&] (GateDisplay& d)
+                  {
+                      d.setFramesForTests (s2BoardFrames (5.5, 3.0));
+                      auto l = lines ("17 dB above the noise floor", "learned");
+                      l.thresholdDb = -61.5f;
+                      l.thresholdText = "Threshold " + minus + "62 dB" + dot + "17 dB above the noise floor";
+                      d.setLines (l);
+                      d.setReadout ("Threshold 5.5" + dot + minus + "62 dB, 17 dB above the noise floor" + dot + "EXP 1");
+                  } },
+            };
+
+            for (const auto& c : cases)
+            {
+                GateDisplay display (GateDisplay::Style::pedal);
+                display.setFramesForTests (s2BoardFrames());
+                c.set (display);
+                expectEquals (display.getWidth(), 602);
+                const auto drawn = display.createComponentSnapshot (display.getLocalBounds(), false, 1.0f);
+                writeSnapshot (drawn, juce::String (c.target) + "-display");
+                const auto target = targetImage (c.target);
+
+                if (! target.isValid())
+                {
+                    expect (false, c.target);
+                    continue;
+                }
+
+                // The display's well at (408, 265), 602 x 114 (fx-s2-on.json). Off, the display is see-through
+                // (45 %): it's laid over the stage as fx-s2-display-hidden draws it there.
+                const juce::Rectangle<int> well { 408, 265, 602, 114 };
+                auto mean = 0.0;
+
+                if (juce::String (c.target) == "fx-s2-off")
+                {
+                    auto under = targetImage ("fx-s2-display-hidden").getClippedImage (well).createCopy();
+                    {
+                        juce::Graphics g (under);
+                        g.drawImageAt (drawn, 0, 0);
+                    }
+                    mean = meanDifference (target, well, under, {});
+                }
+                else
+                {
+                    mean = meanDifference (target, well, drawn, {});
+                }
+
+                logMessage (juce::String (c.target) + ": display mean difference " + juce::String (mean, 2));
+                expectLessThan (mean, 6.0, c.target);
+            }
+        }
+
+        beginTest ("The X4's display: the threshold line drags and takes the keys after a click; a display draws its gate's feed");
+        {
+            const ScopedEncoreLook look;
+            GateDisplay display (GateDisplay::Style::studio);
+            display.setSize (640, 200);
+            GateDisplay::Lines l;
+            l.thresholdDb = -60.0f;
+            l.closeDb = -66.0f;
+            display.setLines (l);
+            expectWithinAbsoluteError (display.yForDb (0.0f), 0.0f, 1.0e-4f);
+            expectWithinAbsoluteError (display.yForDb (-90.0f), 200.0f, 1.0e-4f);
+            expectWithinAbsoluteError (display.dbForY (display.yForDb (-37.5f)), -37.5f, 1.0e-3f);
+
+            auto* line = display.getThresholdLine();
+            expect (line != nullptr && kit::clickFocus::isAllowed (*line) && ! line->getWantsKeyboardFocus(), "the keys from a click only");
+            expect (std::abs ((float) line->getBounds().getCentreY() - display.yForDb (-60.0f)) <= 1.0f, "the band sits on the line");
+
+            std::vector<float> moved;
+            bool dragging = false;
+            display.onThresholdChanged = [&] (float db) { moved.push_back (db); };
+            display.onThresholdDragging = [&] (bool active) { dragging = active; };
+
+            line->keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+            expectWithinAbsoluteError (display.getLines().thresholdDb, -59.5f, 1.0e-4f);
+            line->keyPressed (juce::KeyPress (juce::KeyPress::downKey, juce::ModifierKeys::shiftModifier, 0));
+            expectWithinAbsoluteError (display.getLines().thresholdDb, -59.6f, 1.0e-4f);
+            expect (std::abs ((float) line->getBounds().getCentreY() - display.yForDb (-59.6f)) <= 1.0f, "the band follows the line");
+
+            // A drag: down by 20 px is 9 dB lower (200 px for 90 dB).
+            juce::MouseInputSource source = juce::Desktop::getInstance().getMainMouseSource();
+            const auto at = juce::Point<float> ((float) line->getWidth() * 0.5f, (float) line->getHeight() * 0.5f);
+            const auto event = [&] (juce::Point<float> p)
+            {
+                return juce::MouseEvent (source, p, {}, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, line, line, juce::Time::getCurrentTime(), at, juce::Time::getCurrentTime(), 1, true);
+            };
+            line->mouseDown (event (at));
+            expect (dragging);
+            line->mouseDrag (event (at + juce::Point<float> (0.0f, 20.0f)));
+            expectWithinAbsoluteError (display.getLines().thresholdDb, -68.6f, 0.11f);
+            line->mouseDrag (event (at + juce::Point<float> (0.0f, -20.0f)));
+            expectWithinAbsoluteError (display.getLines().thresholdDb, -50.6f, 0.11f, "up is higher");
+            line->mouseUp (event (at + juce::Point<float> (0.0f, -20.0f)));
+            expect (! dragging && ! moved.empty());
+            kit::clickFocus::release (*line);
+
+            // A display on a real gate takes a view of its feed, and draws what the feed pumps.
+            PedalGateBlock s2;
+            s2.prepare ({ 48000.0, 64 });
+            s2.reset();
+            {
+                GateDisplay shown (GateDisplay::Style::pedal);
+                shown.setGate (&s2);
+                expect (s2.isDisplayActive() && GateFeed::numFeeds() == 1);
+                std::vector<float> buffer (64, 0.1f);
+
+                for (int b = 0; b < 75; ++b)
+                {
+                    float* ch[] = { buffer.data() };
+                    s2.process (ch, 1, 64, {});
+                }
+
+                GateFeed::pumpAll();
+                shown.refresh();
+                expectEquals (shown.numFrames(), 20, "100 ms: 20 frames");
+                shown.setGate (nullptr);
+                expect (! s2.isDisplayActive() && GateFeed::numFeeds() == 0, "no gate shown: no feed");
+            }
         }
 
         beginTest ("One feed per gate: two views draw the same frames, nothing is popped while no view shows, no allocation after the ring");
