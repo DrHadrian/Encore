@@ -632,7 +632,7 @@ void StudioGateStage::updateDisplay()
     // The chip: Listening (blue), Learning frozen (blue, Smart), or the key's info (amber).
     if (listening)
         display.setChip ("Listening to the key" + dot() + keyButton.getButtonText(), false);
-    else if (block.isLearningFrozen() && smart && ! following)
+    else if (block.isFrozenByTuner() && smart && ! following)
         display.setChip ("Learning frozen" + dot() + "tuner open", false,
                          "Learning freezes while the tuner is open, so tuning notes aren't taken for noise");
     else if (block.getKeyInfo().isNotEmpty() && ! following)
@@ -653,7 +653,7 @@ void StudioGateStage::updateDisplay()
 
         if (listening)
             rd.setChip ("Listening to the key" + dot() + keyButton.getButtonText(), false);
-        else if (block.isLearningFrozen() && smart && ! following)
+        else if (block.isFrozenByTuner() && smart && ! following)
             rd.setChip ("Learning frozen" + dot() + "tuner open", false, "Learning freezes while the tuner is open, so tuning notes aren't taken for noise");
         else if (block.getKeyInfo().isNotEmpty() && ! following)
             rd.setChip (block.getKeyInfo(), true);

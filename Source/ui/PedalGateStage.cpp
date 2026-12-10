@@ -170,7 +170,7 @@ void PedalGateStage::updateDisplay()
     const auto threshold = thresholdDb();
     const auto following = isLinked();
     const auto leaderName = getLeaderName != nullptr ? getLeaderName() : juce::String();
-    const auto frozen = block.isLearningFrozen();
+    const auto frozen = block.isFrozenByTuner();
 
     GateDisplay::Lines lines;
     lines.thresholdDb = threshold;
