@@ -434,6 +434,10 @@ target_sources(EncoreUi PRIVATE
     Source/ui/kit/TickKnob.cpp
     Source/ui/kit/TickKnob.h
     Source/ui/kit/DragField.cpp
+    Source/ui/kit/RackKey.cpp
+    Source/ui/kit/RackKey.h
+    Source/ui/kit/RackEncoder.cpp
+    Source/ui/kit/RackEncoder.h
     Source/ui/kit/DragField.h
     Source/ui/kit/SmallKnob.h
     Source/ui/kit/EqCurve.cpp
