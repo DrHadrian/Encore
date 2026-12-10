@@ -1047,7 +1047,7 @@ public:
             };
 
             // Hidden until the rig test: the menu as it will be once the gates are offered.
-            expect (! findPair (strip.blockTypeMenu (0)).has_value(), "hidden today: no Gate pair in the app's menu");
+            expect (findPair (strip.blockTypeMenu (0)).has_value() == isRigTestBuild(), "the Gate pair in the app's menu only in the rig-test build");
             strip.menuBlockTypes = [] { return getBlockTypes(); };
 
             const auto before = engine.getChain()->getBlocks().size();

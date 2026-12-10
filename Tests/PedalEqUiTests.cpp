@@ -195,7 +195,8 @@ public:
                 anyVisibleFx = anyVisibleFx || (t.family.isNotEmpty() && t.family != "Amp & cab");
 
             expect (anyVisibleFx, "the Pedal EQ");
-            expectEquals (fxHeaders, 2, "FX UNITS, then Filter & EQ");
+            // The rig-test build adds Dynamics (the gates waiting for their rig test).
+            expectEquals (fxHeaders, isRigTestBuild() ? 3 : 2, "FX UNITS, then (Dynamics,) Filter & EQ");
         }
 
         beginTest ("The G7 face at 1.8 matches the targets' face (on, off, HOT, Q Wide, Input Pad and Boost, pressed)");

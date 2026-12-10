@@ -60,7 +60,9 @@ public:
             for (const auto& t : menu)
                 ids.add (t.id);
 
-            expectEquals (ids.joinIntoString (","), juce::String ("nam,cab,gate,eq,delay,pedalEq"));
+            // The rig-test build also offers the units waiting for their rig test (the gates, U2).
+            expectEquals (ids.joinIntoString (","), juce::String (isRigTestBuild() ? "nam,cab,gate,eq,delay,pedalEq,pedalGate,studioGate"
+                                                                                  : "nam,cab,gate,eq,delay,pedalEq"));
         }
 
         beginTest ("createBlock still makes a hidden type");
@@ -291,7 +293,7 @@ public:
         {
             const auto* type = HiddenBlockTypeTests::findType (getBlockTypes(), PedalGateBlock::typeId);
             expect (type != nullptr && type->hidden && type->newModule);
-            expect (HiddenBlockTypeTests::findType (getMenuBlockTypes(), PedalGateBlock::typeId) == nullptr);
+            expect ((HiddenBlockTypeTests::findType (getMenuBlockTypes(), PedalGateBlock::typeId) != nullptr) == isRigTestBuild(), "offered in the rig-test build only");
 
             auto block = createBlock (PedalGateBlock::typeId);
             expect (block != nullptr && block->getTypeId() == PedalGateBlock::typeId);
@@ -307,7 +309,7 @@ public:
         {
             const auto* type = HiddenBlockTypeTests::findType (getBlockTypes(), StudioGateBlock::typeId);
             expect (type != nullptr && type->hidden && type->newModule);
-            expect (HiddenBlockTypeTests::findType (getMenuBlockTypes(), StudioGateBlock::typeId) == nullptr);
+            expect ((HiddenBlockTypeTests::findType (getMenuBlockTypes(), StudioGateBlock::typeId) != nullptr) == isRigTestBuild(), "offered in the rig-test build only");
             auto block = createBlock (StudioGateBlock::typeId);
             expect (block != nullptr && block->getTypeId() == StudioGateBlock::typeId);
             expect (createBlock ("gate")->getTypeId() == juce::String ("gate"));
