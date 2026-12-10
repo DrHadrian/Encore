@@ -821,8 +821,8 @@ void MainComponent::showSelectedBlock()
         // FX Units: Preset ▾, A | B and (the G7) Curve in the header.
         if (presetLibrary != nullptr)
             blockPanel->setFxUnit (*session, index, *presetLibrary,
-                                   [this] { return settings.getPedalEqCurveShown(); },
-                                   [this] (bool shown) { settings.setPedalEqCurveShown (shown); });
+                                   [this, type = block.getTypeId()] { return settings.getFxViewShown (type); },
+                                   [this, type = block.getTypeId()] (bool shown) { settings.setFxViewShown (type, shown); });
 
         // Behind the stage view: the panel is rebuilt whenever the patch
         // changes, also while the stage view is showing.

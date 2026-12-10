@@ -119,6 +119,19 @@ void AppSettings::setBlockLatencyLimitMs (double ms)
 bool AppSettings::getPedalEqCurveShown() const       { return file().getBoolValue (keys::pedalEqCurve, true); }
 void AppSettings::setPedalEqCurveShown (bool shown)  { file().setValue (keys::pedalEqCurve, shown); }
 
+bool AppSettings::getFxViewShown (const juce::String& typeId) const
+{
+    return typeId == "pedalEq" ? getPedalEqCurveShown() : file().getBoolValue ("fxViewShown." + typeId, true);
+}
+
+void AppSettings::setFxViewShown (const juce::String& typeId, bool shown)
+{
+    if (typeId == "pedalEq")
+        setPedalEqCurveShown (shown);
+    else
+        file().setValue ("fxViewShown." + typeId, shown);
+}
+
 juce::String AppSettings::getSettingsTab() const               { return file().getValue (keys::settingsTab, "audio"); }
 void AppSettings::setSettingsTab (const juce::String& tab)      { file().setValue (keys::settingsTab, tab); }
 
