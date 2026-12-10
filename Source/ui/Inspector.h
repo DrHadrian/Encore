@@ -59,6 +59,10 @@ public:
     void setPresetLibrary (PresetLibrary*);
     std::function<void()> onLoadFile;
 
+    /** The X4's Key ▾ (the block panel's menu, aimed at the field) and its name there. */
+    std::function<void (juce::Component& target)> onKeyMenu;
+    std::function<juce::String()> getKeyName;
+
     void resized() override;
 
 private:

@@ -421,6 +421,13 @@ MainComponent::MainComponent (AppSettings& s, std::unique_ptr<juce::AudioIODevic
         if (blockPanel != nullptr)
             blockPanel->chooseFile();
     };
+    // The X4's Key in the inspector: the block panel's menu and name (U2).
+    inspector->onKeyMenu = [this] (juce::Component& target)
+    {
+        if (blockPanel != nullptr)
+            blockPanel->showKeyMenu (target);
+    };
+    inspector->getKeyName = [this] { return blockPanel != nullptr ? blockPanel->keyDisplayName() : juce::String(); };
     ampBuilder = std::make_unique<AmpBuilderView> (*session, *ampLibrary);
     ampBuilder->onClose = [this] { setAmpBuilderVisible (false); };
     ampBuilder->onSaved = [this] (const AmpPreset& saved)

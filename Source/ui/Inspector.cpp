@@ -4,11 +4,17 @@
 #include "ui/Inspector.h"
 
 #include "engine/blocks/PedalEqBlock.h"
+#include "engine/blocks/PedalGateBlock.h"
+#include "engine/blocks/StudioGateBlock.h"
 #include "engine/blocks/PluginBlock.h"
 #include "model/MidiMapping.h"
 #include "session/PatchBuilder.h"
 #include "ui/ChainStrip.h"
 #include "ui/FxPresets.h"
+#include "ui/PedalGateStage.h"
+#include "ui/StudioGateStage.h"
+#include "session/BlockNames.h"
+#include "ui/kit/Chip.h"
 #include "ui/theme/EncoreFxTheme.h"
 #include "ui/theme/EncoreFonts.h"
 #include "ui/theme/EncoreLookAndFeel.h"
@@ -146,7 +152,11 @@ public:
 
             if (params[i].chip.isNotEmpty() && r.withTrimmedLeft (r.getWidth() - paramChipW()).contains (mouse))
                 return params[i].hot ? juce::String ("The pedal is clipping: more than 1 dB of gain reduction")
-                                     : "On expression pedal " + juce::String (params[i].pedal);
+                     : params[i].linkChip.isNotEmpty() ? "Shared with " + leaderName()
+                                                      : "On expression pedal " + juce::String (params[i].pedal);
+
+            if (params[i].why.isNotEmpty() && r.contains (mouse))
+                return params[i].why;
         }
 
         return {};
@@ -178,6 +188,47 @@ public:
                 owner.onEdited();
         };
         addChildComponent (stompBox);
+
+        // Gates (U2): Linked to (None, then the earlier gates), the X4's Key and Key filter.
+        setVariant (linkBox, Variant::popup);
+        linkBox.setTitle ("Linked to");
+        linkBox.setTooltip ("Share an earlier gate's detector and Threshold");
+        linkBox.onChange = [this]
+        {
+            if (updating || owner.blockIndex < 0)
+                return;
+
+            const auto id = linkBox.getSelectedId();
+            const auto leaderId = id >= 2 && id - 2 < linkIds.size() ? linkIds[id - 2] : juce::String();
+            const auto patchId = owner.session.getActivePatchId();
+            const auto blockId = owner.session.getBlockId (owner.blockIndex);
+
+            // Rebuilds the patch (and may replace this inspector's block): after the menu, if it's still the same block.
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<Content> (this), index = owner.blockIndex, leaderId, patchId, blockId]
+            {
+                if (safe == nullptr)
+                    return;
+
+                auto& session = safe->owner.session;
+
+                if (session.getActivePatchId() == patchId && session.getBlockId (index) == blockId && session.linkGate (index, leaderId)
+                    && safe != nullptr && safe->owner.onEdited != nullptr)
+                    safe->owner.onEdited();
+            });
+        };
+        addChildComponent (linkBox);
+
+        setVariant (keyButton, Variant::popup);
+        keyButton.setTitle ("Key");
+        keyButton.setWantsKeyboardFocus (false);
+        keyButton.setTriggeredOnMouseDown (true);
+        keyButton.onClick = [this]
+        {
+            if (x4 != nullptr && ! isLinked() && owner.onKeyMenu != nullptr)
+                owner.onKeyMenu (keyButton);
+        };
+        addChildComponent (keyButton);
+        addChildComponent (keyFilterField);
 
         // Plugin blocks: its window, and a way back after the crash guard switched it off.
         for (auto* b : { &openWindowButton, &pluginActionButton })
@@ -292,6 +343,11 @@ public:
         pluginAction.clear();
         fxType = block != nullptr ? fxTypeOf (*block) : nullptr;
         pedalEq = dynamic_cast<PedalEqBlock*> (block);
+        gate = dynamic_cast<GateBlock*> (block);
+        s2 = dynamic_cast<PedalGateBlock*> (block);
+        x4 = dynamic_cast<StudioGateBlock*> (block);
+        shownGate = {};
+        gateRows.clear();
         choiceBoxes.clear();
         choiceParams.clear();
         shownPreset = juce::String (juce::CharPointer_UTF8 ("\xe2\x80\x94"));   // not yet shown
@@ -305,10 +361,23 @@ public:
             {
                 std::vector<Parameter*> face, withCapture, setup;
 
-                for (auto& p : block->getParameters())
-                    if (p->isChoice())
-                        (captureChoiceIds().contains (p->getSpec().id) ? withCapture
-                            : block->isPresetParameter (*p) ? face : setup).push_back (p.get());
+                // The X4's own order (SCREENS, Inspector · Studio Gate): Mode, Smart curve, then Key and
+                // Key filter (rows of their own), Look-ahead, Stereo. Its key and detector have no field here.
+                if (x4 != nullptr)
+                {
+                    for (const auto* id : { "mode", "smartCurve" })
+                        face.push_back (block->findParameter (id));
+
+                    for (const auto* id : { "lookahead", "stereoLink" })
+                        setup.push_back (block->findParameter (id));
+                }
+                else
+                {
+                    for (auto& p : block->getParameters())
+                        if (p->isChoice())
+                            (captureChoiceIds().contains (p->getSpec().id) ? withCapture
+                                : block->isPresetParameter (*p) ? face : setup).push_back (p.get());
+                }
 
                 std::sort (withCapture.begin(), withCapture.end(), [] (auto* a, auto* b)
                            { return captureChoiceIds().indexOf (a->getSpec().id) < captureChoiceIds().indexOf (b->getSpec().id); });
@@ -351,6 +420,12 @@ public:
 
                 if (fxType != nullptr && p->isChoice())
                     continue;   // a field above
+
+                // The X4's key filter and look-ahead time are in their rows above; Threshold and
+                // Threshold (Smart) share one row (the mode decides which).
+                if (x4 != nullptr && (p->getSpec().id == "keyHp" || p->getSpec().id == "keyLp" || p->getSpec().id == "lookaheadTime"
+                                      || p->getSpec().id == "smartOffset"))
+                    continue;
 
                 if (fxType == nullptr && isOnOff (*p))
                 {
@@ -402,6 +477,9 @@ public:
             }
         }
 
+        linkBox.setVisible (gate != nullptr);
+        keyButton.setVisible (x4 != nullptr);
+        keyFilterField.setVisible (x4 != nullptr);
         setVariant (stompBox, fxType != nullptr ? Variant::popup : Variant::field);
         modelField.setVisible (fxType == nullptr && block != nullptr && block->getFileSlot() != nullptr);
         const auto fxCapture = fxType != nullptr && block->getFileSlot() != nullptr;
@@ -483,6 +561,15 @@ public:
                     }
             }
 
+            // Gates: the link, the key, the noise floor (relaid out when the words change).
+            if (gate != nullptr)
+                if (auto st = gateState(); ! (st == shownGate))
+                {
+                    shownGate = std::move (st);
+                    applyGateState();
+                    relayout = true;
+                }
+
             // Supply only matters where the clip is in the path (Adrian, 5 Dec, after the U1 audit).
             if (pedalEq != nullptr)
                 for (int i = 0; i < choiceBoxes.size(); ++i)
@@ -563,18 +650,24 @@ public:
         for (size_t i = 0; i < params.size(); ++i)
         {
             auto& p = params[i];
-            const auto v = p.parameter->getValue();
-            const auto pedal = owner.session.getExpressionPedal (owner.blockIndex, p.parameter->getSpec().id);
-            const auto proportion = p.parameter->getSpec().range.convertTo0to1 (juce::jlimit (p.parameter->getSpec().range.start,
-                                                                                              p.parameter->getSpec().range.end, v));
+            auto* shown = shownParameter (*p.parameter);
+            auto v = shown->getValue();
+            const auto pedal = owner.session.getExpressionPedal (owner.blockIndex, shown->getSpec().id);
+
+            // A linked X4's Threshold is its leader's (the bar too).
+            if (x4 != nullptr && shownGate.linked && shown->getSpec().id == "threshold")
+                v = juce::jlimit (-90.0f, 0.0f, leaderThresholdDb());
+
+            const auto proportion = shown->getSpec().range.convertTo0to1 (juce::jlimit (shown->getSpec().range.start, shown->getSpec().range.end, v));
+            const auto gateText = gateValueText (*shown, v);
             auto* label = values[(int) i];
 
             // Text only when the value moved (a plugin's text comes from the plugin).
-            if (force || ! juce::exactlyEqual (v, p.shownValue))
+            if (force || ! juce::exactlyEqual (v, p.shownValue) || (gateText.isNotEmpty() && gateText != label->getText()))
             {
                 p.shownValue = v;
 
-                const auto text = fxType != nullptr ? fxValueText (*p.parameter, v) : display (p.parameter->toText (v));
+                const auto text = gateText.isNotEmpty() ? gateText : fxType != nullptr ? fxValueText (*p.parameter, v) : display (p.parameter->toText (v));
 
                 if (text != label->getText() && ! label->isBeingEdited())
                     label->setText (text, juce::dontSendNotification);
@@ -583,12 +676,19 @@ public:
             // HOT next to Level while the pedal clips (it wins over EXP there).
             const auto hot = pedalEq != nullptr && p.parameter->getSpec().id == "level" && pedalEq->isEnabled() && pedalEq->isHot();
 
-            if (pedal != p.pedal || hot != p.hot || std::abs (proportion - p.proportion) > 0.002f)
+            // A linked gate's Threshold: LINK n (shared with its leader), and the rows its leader decides greyed.
+            const auto linkChip = gate != nullptr && shownGate.linked && shown->getSpec().id == "threshold" ? "LINK " + juce::String (shownGate.linkNumber) : juce::String();
+            const auto why = gateWhyNot (*shown);
+
+            if (pedal != p.pedal || hot != p.hot || std::abs (proportion - p.proportion) > 0.002f || linkChip != p.linkChip || why != p.why)
             {
                 p.pedal = pedal;
                 p.hot = hot;
                 p.proportion = proportion;
-                p.chip = hot ? juce::String ("HOT") : pedal > 0 ? "EXP " + juce::String (pedal) : juce::String();
+                p.linkChip = linkChip;
+                p.why = why;
+                label->setAlpha (why.isNotEmpty() ? 0.4f : 1.0f);
+                p.chip = hot ? juce::String ("HOT") : linkChip.isNotEmpty() ? linkChip : pedal > 0 ? "EXP " + juce::String (pedal) : juce::String();
                 if (i < rowBounds.size())
                     repaint (rowBounds[i]);
             }
@@ -665,12 +765,53 @@ public:
 
             const auto choiceRow = [&] (int i)
             {
+                if (! choiceBoxes[i]->isVisible())
+                    return;   // the X4's Smart curve outside Smart
+
                 keys.push_back ({ choiceParams[(size_t) i]->getSpec().name, row (size::fieldHeight) });
                 choiceBoxes[i]->setBounds (keys.back().second);
             };
 
+            // A text row of the gates': its lines (15 px), its help under them (11 px), the label centred on them.
+            const auto textRow = [&] (const juce::String& key, juce::StringArray lines, juce::uint32 ink, const juce::String& help,
+                                      const juce::String& chip = {}, kit::ChipStyle chipStyle = kit::ChipStyle::exp, int lineH = 15)
+            {
+                GateRow r;
+                r.key = key;
+                r.lines = std::move (lines);
+                r.colour = ink;
+                r.help = help;
+                r.chip = chip;
+                r.chipStyle = chipStyle;
+                // A line wider than the column wraps to two (the X4's "Mode, Range, Attack, Hold, Release").
+                auto numLines = 0;
+
+                for (const auto& line : r.lines)
+                    numLines += chip.isEmpty() && textWidth (font (type::bodySmall), line) > (float) valueW ? 2 : 1;
+
+                const auto helpLines = help.isEmpty() ? 0 : juce::jmax (1, (int) std::ceil (textWidth (font (type::caption), help) / ((float) valueW - 4.0f)));
+                const auto helpH = help.isEmpty() ? 0 : 2 + juce::roundToInt ((float) helpLines * 14.85f);   // 2 px under the lines (the boards)
+                r.area = row (lineH * juce::jmax (1, numLines) + helpH);
+                gateRows.push_back (r);
+            };
+
+            gateRows.clear();
+
             for (int i = 0; i < faceChoices && i < choiceBoxes.size(); ++i)
                 choiceRow (i);
+
+            // The X4's Key (and the key's info line), Key filter.
+            if (x4 != nullptr)
+            {
+                keys.push_back ({ "Key", row (size::fieldHeight) });
+                keyButton.setBounds (keys.back().second);
+
+                if (shownGate.keyInfo.isNotEmpty())
+                    textRow ({}, { shownGate.keyInfo }, colour::chipAmberText, {});
+
+                keys.push_back ({ "Key filter", row (size::fieldHeight) });
+                keyFilterField.setBounds (keys.back().second);
+            }
 
             if (block->getFileSlot() != nullptr)
             {
@@ -687,6 +828,31 @@ public:
 
             for (int i = faceChoices; i < choiceBoxes.size(); ++i)
                 choiceRow (i);
+
+            // Gates: Linked to; a follower's Shared, Own and Link; a leader's Followers; the noise floor.
+            if (gate != nullptr)
+            {
+                keys.push_back ({ "Linked to", row (size::fieldHeight) });
+                linkBox.setBounds (keys.back().second);
+                const auto& st = shownGate;
+
+                if (st.linked)
+                {
+                    textRow ("Shared", { st.shared }, colour::text, {});
+                    textRow ("Own", { st.own }, colour::text, {});
+                }
+
+                if (st.problem.isNotEmpty())
+                    textRow ("Link", { st.problem }, colour::chipAmberText, {}, "chip", kit::ChipStyle::amber, 16);
+
+                if (! st.followers.isEmpty())
+                    textRow ("Followers", st.followers, colour::text, st.followersNote, "LINK " + juce::String (st.linkNumber), kit::ChipStyle::exp, 16);
+
+                if (st.floorShown)
+                    textRow ("Noise floor", { st.floorText }, st.frozen ? colour::expChipText : colour::text,
+                             st.frozen ? juce::String ("The tuner is open, so tuning notes aren't taken for noise.")
+                                       : juce::String ("Learns while you aren't playing; kept for this patch."));
+            }
 
             keys.push_back ({ "Stomp switch", row (size::fieldHeight) });
             stompBox.setBounds (keys.back().second);
@@ -781,9 +947,12 @@ public:
         if (fxType != nullptr)
             paint::text (g, typeText, typeBounds.toFloat(), type::label, colour::textTertiary);
 
-        // Capture level's label greys with its field (DSP only).
+        // Capture level's label greys with its field (DSP only); a follower X4's Key, Key filter and Look-ahead.
         const auto greyed = [this] (const juce::String& key)
         {
+            if (x4 != nullptr && shownGate.linked && (key == "Key" || key == "Key filter" || key == "Look-ahead"))
+                return true;
+
             for (int i = 0; i < choiceBoxes.size(); ++i)
                 if (choiceParams[(size_t) i]->getSpec().name == key)
                     return ! choiceBoxes[i]->isEnabled();
@@ -831,13 +1000,77 @@ public:
             }
         }
 
+        // The gates' text rows: the label centred on the lines, the lines (a chip before each, Followers),
+        // the help under them.
+        for (const auto& r : gateRows)
+        {
+            const auto linesH = r.area.getHeight() - (r.help.isEmpty() ? 0 : 2 + juce::roundToInt (14.85f * std::ceil (textWidth (font (type::caption), r.help) / ((float) r.area.getWidth() - 4.0f))));
+
+            if (r.key.isNotEmpty())
+                paint::text (g, r.key, juce::Rectangle<float> ((float) size::inspectorPadX, (float) r.area.getCentreY() - 7.0f, (float) keyWidth(), 14.0f),
+                             type::label, colour::textTertiary);
+
+            auto y = (float) r.area.getY();
+            const auto lineH = r.chip.isNotEmpty() ? 16.0f : 15.0f;
+
+            for (const auto& line : r.lines)
+            {
+                auto lineBox = juce::Rectangle<float> ((float) r.area.getX(), y, (float) r.area.getWidth(), lineH);
+
+                if (r.chip == "chip")
+                {
+                    // The link's problem as an amber chip (README §5).
+                    kit::paintChip (g, lineBox.withWidth (kit::chipWidth (line)), line, r.chipStyle);
+                }
+                else
+                {
+                    if (r.chip.isNotEmpty())
+                    {
+                        const auto chipW = kit::chipWidth (r.chip);
+                        kit::paintChip (g, lineBox.removeFromLeft (chipW), r.chip, r.chipStyle);
+                        lineBox.removeFromLeft (6.0f);
+                    }
+
+                    g.setFont (font (type::bodySmall));
+                    g.setColour (paint::c (r.colour));
+                    const auto wraps = r.chip.isEmpty() && textWidth (font (type::bodySmall), line) > lineBox.getWidth();
+
+                    if (wraps)
+                        lineBox.setHeight (30.0f);
+
+                    g.drawFittedText (line, lineBox.toNearestInt(), juce::Justification::topLeft, wraps ? 2 : 1, 1.0f);
+                    y += wraps ? 15.0f : 0.0f;
+                }
+
+                y += lineH;
+            }
+
+            if (r.help.isNotEmpty())
+            {
+                juce::AttributedString help;
+                help.append (r.help, font (type::caption), paint::c (colour::textMuted));
+                help.setLineSpacing (14.85f - font (type::caption).getHeight());
+                juce::TextLayout layout;
+                layout.createLayout (help, (float) r.area.getWidth());
+                layout.draw (g, juce::Rectangle<float> ((float) r.area.getX(), (float) r.area.getY() + (float) linesH + 2.0f,
+                                                        (float) r.area.getWidth(), 60.0f));
+            }
+
+            juce::ignoreUnused (linesH);
+        }
+
         kit::paintSubheader (g, paramsHeader, "PARAMETERS", juce::String (juce::CharPointer_UTF8 ("value \xc2\xb7 pedal")));
 
         for (size_t i = 0; i < params.size() && i < rowBounds.size(); ++i)
         {
             auto r = rowBounds[i].reduced (size::listPad, 0).toFloat();
             const auto& p = params[i];
-            paint::text (g, p.parameter->getSpec().name, r.removeFromLeft ((float) paramNameW()), type::body, colour::textSoft);
+            juce::Graphics::ScopedSaveState rowState (g);
+
+            if (p.why.isNotEmpty())
+                g.beginTransparencyLayer (0.4f);   // a gate's row that doesn't apply now (the board's 40 %)
+
+            paint::text (g, shownParameter (*p.parameter)->getSpec().name, r.removeFromLeft ((float) paramNameW()), type::body, colour::textSoft);
             r.removeFromLeft ((float) size::inspectorRowGap);
 
             const auto chip = r.removeFromRight ((float) paramChipW());
@@ -878,6 +1111,9 @@ public:
                 g.fillRoundedRectangle (c, (float) size::chipRadius);
                 paint::text (g, p.chip, c, type::chip, p.hot ? colour::chipAmberText : colour::expChipText, juce::Justification::centred);
             }
+
+            if (p.why.isNotEmpty())
+                g.endTransparencyLayer();
         }
 
         if (hiddenParams > 0)
@@ -917,6 +1153,7 @@ private:
         bool hot = false;
         float proportion = -1.0f;
         float shownValue = -1.0f;
+        juce::String linkChip, why;   // a gate's: LINK n on a follower's Threshold; why the row is greyed
     };
 
     Inspector& owner;
@@ -929,6 +1166,264 @@ private:
     static constexpr float fitSqueeze = 1.04f;
     static constexpr int sectionHeadH = size::paneHeader + 1;   // BLOCK, PARAMETERS, ASSIGNMENTS (under their line)
 
+    struct GateState
+    {
+        juce::StringArray linkNames, linkIds;   // the earlier gates (Linked to's items after None)
+        juce::String leaderId;
+        bool linked = false, smart = false, floorShown = false, frozen = false;
+        juce::String shared, own, problem, problemTip, followersNote;
+        juce::StringArray followers;            // their names
+        int linkNumber = 0;                     // this group's LINK n (the leader's)
+        juce::String floorText, keyName, keyInfo, keyWhy, keyFilter, lookAhead, lookAheadWhy;
+        float floorDb = 0.0f;
+        bool operator== (const GateState&) const = default;
+    };
+
+    /** A text row of the gates' (Shared, Own, Link, Followers, Noise floor, the key's info). */
+    struct GateRow
+    {
+        juce::String key;
+        juce::Rectangle<int> area;                 // the value column, all its lines
+        juce::StringArray lines;                   // 12 px, one per 15 px line
+        juce::uint32 colour = colour::text;
+        juce::String help;                         // 11 px muted, under the lines
+        juce::String chip;                         // LINK n before each line (Followers), or the problem chip
+        kit::ChipStyle chipStyle = kit::ChipStyle::exp;
+        bool keyGreyed = false;
+    };
+
+    /** The parameter a row shows: the X4's Threshold row is Threshold (Smart) in Smart. */
+    Parameter* shownParameter (Parameter& p) const
+    {
+        if (x4 != nullptr && p.getSpec().id == "threshold" && shownGate.smart)
+            return x4->findParameter ("smartOffset");
+
+        return &p;
+    }
+
+    juce::String leaderName() const
+    {
+        const auto* patch = owner.session.getPatch (owner.session.getActivePatchId());
+        return patch != nullptr && shownGate.leaderId.isNotEmpty() ? blockNames::nameOf (*patch, shownGate.leaderId) : juce::String ("the leader");
+    }
+
+    /** The leader's threshold now, dB (a linked gate's shared Threshold). */
+    float leaderThresholdDb() const
+    {
+        if (auto* l = dynamic_cast<GateBlock*> (owner.session.findActiveBlock (shownGate.leaderId)))
+        {
+            if (dynamic_cast<PedalGateBlock*> (l) != nullptr)
+                return l->getLearnedFloorDb() + PedalGateBlock::offsetDbFor (l->findParameter ("threshold")->getValue());
+
+            const auto smart = juce::roundToInt (l->findParameter ("mode")->getValue()) == (int) StudioGateBlock::Mode::smart;
+            return smart ? l->getLearnedFloorDb() + l->findParameter ("smartOffset")->getValue() : l->findParameter ("threshold")->getValue();
+        }
+
+        return gate != nullptr ? gate->findParameter ("threshold")->getValue() : 0.0f;
+    }
+
+    /** A gate's parameter as its inspector writes it ("4.0 · −66 dB", "3.0 · ~60 ms", "−60.0 dB"); "" = not a gate's. */
+    juce::String gateValueText (const Parameter& p, float v) const
+    {
+        const auto id = p.getSpec().id;
+        const juce::String minus (juce::CharPointer_UTF8 ("\xe2\x88\x92"));
+
+        if (s2 != nullptr)
+        {
+            if (id == "threshold")
+                return shownGate.linked && shownGate.leaderId.isNotEmpty()
+                     ? juce::String (v, 1) + middot() + "from " + blockNames::nameOf (*owner.session.getPatch (owner.session.getActivePatchId()), shownGate.leaderId)
+                     : PedalGateStage::thresholdValueText (v, s2->getLearnedFloorDb());
+
+            if (id == "decay")
+                return PedalGateStage::decayValueText (v);
+        }
+
+        if (x4 != nullptr)
+        {
+            if (id == "threshold" && shownGate.linked)
+                return juce::String (v, 1).replace ("-", minus) + " dB";
+
+            return StudioGateStage::valueText (p, v);
+        }
+
+        return {};
+    }
+
+    /** Why a gate's parameter row is greyed ("" = it isn't): the X4's, as its Display look. */
+    juce::String gateWhyNot (const Parameter& p) const
+    {
+        if (x4 == nullptr)
+            return {};
+
+        const auto id = p.getSpec().id;
+        const auto mode = juce::roundToInt (x4->findParameter ("mode")->getValue());
+        const auto smartExpander = mode == (int) StudioGateBlock::Mode::smart && x4->findParameter ("smartCurve")->getValue() >= 0.5f;
+
+        if (shownGate.linked && (id == "threshold" || id == "smartOffset" || id == "hysteresis" || id == "detectorTime"))
+            return id == "threshold" || id == "smartOffset" ? "Threshold comes from " + leaderName() + " while this gate follows it"
+                                                            : "The detector is " + leaderName() + "'s while this gate follows it";
+
+        if (id == "ratio" && ! (mode == (int) StudioGateBlock::Mode::expander || smartExpander))
+            return mode == (int) StudioGateBlock::Mode::smart ? "Ratio is used when the Smart curve is Expander" : "Ratio is used in Expander mode";
+
+        return {};
+    }
+
+    bool isLinked() const noexcept
+    {
+        return gate != nullptr && (gate->getLinkState() == GateBlock::LinkState::following || gate->getLinkState() == GateBlock::LinkState::leaderOff);
+    }
+
+    /** The gate's link, key and floor rows as words (README §5, §6). */
+    GateState gateState() const
+    {
+        GateState st;
+
+        if (gate == nullptr || owner.blockIndex < 0)
+            return st;
+
+        auto& session = owner.session;
+        const auto* patch = session.getPatch (session.getActivePatchId());
+        const auto myId = session.getBlockId (owner.blockIndex);
+        const auto nameOf = [patch] (const juce::String& id) { return patch != nullptr ? blockNames::nameOf (*patch, id) : id; };
+
+        st.linkIds = session.earlierGates (owner.blockIndex);
+
+        for (const auto& id : st.linkIds)
+            st.linkNames.add (nameOf (id));
+
+        st.leaderId = session.getBlockRef (owner.blockIndex, "linkTo");
+        st.linked = isLinked();
+        const auto leaderName = st.leaderId.isNotEmpty() ? nameOf (st.leaderId) : juce::String();
+
+        // LINK n: the groups in chain order, numbered by their leaders (a gate with followers).
+        const auto groupOf = [patch] (const juce::String& leaderId)
+        {
+            int n = 0;
+
+            if (patch != nullptr)
+                for (const auto i : blockNames::chainOrder (*patch))
+                {
+                    const auto* b = patch->blockAt (i);
+                    bool leads = false;
+
+                    for (int j = 0; b != nullptr && j < patch->numBlocks() && ! leads; ++j)
+                        if (const auto* f = patch->blockAt (j); f != nullptr && f->refs.count ("linkTo") > 0 && f->refs.at ("linkTo") == b->id)
+                            leads = true;
+
+                    if (leads)
+                    {
+                        ++n;
+
+                        if (b->id == leaderId)
+                            return n;
+                    }
+                }
+
+            return 0;
+        };
+
+        if (st.linked)
+        {
+            st.shared = "Detector and Threshold";
+            st.own = s2 != nullptr ? "Mode (" + s2->findParameter ("soft")->toText (s2->findParameter ("soft")->getValue()) + "), Decay"
+                                   : juce::String ("Mode, Range, Attack, Hold, Release");
+            st.linkNumber = groupOf (st.leaderId);
+        }
+
+        st.problem = gate->getLinkInfo();
+
+        if (gate->getLinkState() == GateBlock::LinkState::leaderOff)
+            st.problemTip = (leaderName.isNotEmpty() ? leaderName : juce::String ("The leader")) + " is off, so this gate uses its own detector with the last shared Threshold.";
+
+        // A leader: its followers, by name.
+        if (patch != nullptr)
+            for (const auto i : blockNames::chainOrder (*patch))
+                if (const auto* f = patch->blockAt (i); f != nullptr && f->refs.count ("linkTo") > 0 && f->refs.at ("linkTo") == myId)
+                    st.followers.add (nameOf (f->id));
+
+        if (! st.followers.isEmpty())
+        {
+            st.linkNumber = groupOf (myId);
+            st.followersNote = "Follows this gate's detector and Threshold.";
+        }
+
+        // The noise floor: the S2's, the X4's in Smart (not on a follower: the leader's detector decides).
+        st.smart = x4 != nullptr && juce::roundToInt (x4->findParameter ("mode")->getValue()) == (int) StudioGateBlock::Mode::smart;
+        st.floorShown = (s2 != nullptr || st.smart) && ! (x4 != nullptr && st.linked);
+        st.frozen = gate->isFrozenByTuner();
+        st.floorDb = std::round (gate->getLearnedFloorDb() * 10.0f) / 10.0f;
+
+        if (st.floorShown)
+            st.floorText = juce::String (st.floorDb, 1).replace ("-", juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x92"))) + " dB" + middot()
+                           + (st.frozen ? "learning frozen" : "learned");
+
+        if (x4 != nullptr)
+        {
+            st.keyName = st.linked ? "From " + leaderName : owner.getKeyName != nullptr ? owner.getKeyName() : juce::String();
+            st.keyWhy = st.linked ? "The detector is " + leaderName + "'s while this gate follows it" : juce::String();
+            st.keyInfo = st.linked ? juce::String() : gate->getKeyInfo();
+            st.keyFilter = "HP " + StudioGateStage::valueText (*x4->findParameter ("keyHp"), x4->findParameter ("keyHp")->getValue())
+                           + middot() + "LP " + StudioGateStage::valueText (*x4->findParameter ("keyLp"), x4->findParameter ("keyLp")->getValue());
+            const auto laOn = x4->findParameter ("lookahead")->getValue() >= 0.5f;
+            st.lookAhead = st.linked ? juce::String ("Off (linked)")
+                         : laOn ? "On" + middot() + StudioGateStage::valueText (*x4->findParameter ("lookaheadTime"), x4->findParameter ("lookaheadTime")->getValue()) + " (adds latency)"
+                                : juce::String ("Off");
+            st.lookAheadWhy = st.linked ? "While this gate follows " + leaderName + " it uses the leader's timing: its own look-ahead is off" : juce::String();
+        }
+
+        return st;
+    }
+
+    /** Applies the gate's words to its fields (on a change). */
+    void applyGateState()
+    {
+        const auto& st = shownGate;
+        const juce::ScopedValueSetter<bool> guard (updating, true);
+
+        linkIds = st.linkIds;
+        linkBox.clear (juce::dontSendNotification);
+        linkBox.addItem ("None", 1);
+
+        for (int i = 0; i < st.linkNames.size(); ++i)
+            linkBox.addItem (st.linkNames[i], i + 2);
+
+        const auto at = st.linkIds.indexOf (st.leaderId);
+        linkBox.setSelectedId (st.leaderId.isEmpty() ? 1 : at >= 0 ? at + 2 : 1, juce::dontSendNotification);
+
+        if (st.leaderId.isNotEmpty() && at < 0)   // a link the menu can't offer (a later gate): its name, as the show has it
+            linkBox.setText (st.problem.isNotEmpty() ? st.problem : st.leaderId, juce::dontSendNotification);
+
+        if (x4 != nullptr)
+        {
+            keyButton.setButtonText (st.keyName);
+            keyButton.setTooltip (st.keyWhy.isNotEmpty() ? st.keyWhy
+                                  : "What the gate listens to: its own input, the clean guitar, another input of the interface, or a block earlier in the chain");
+            keyButton.setAlpha (st.keyWhy.isNotEmpty() ? 0.45f : 1.0f);
+            keyFilterField.set (st.keyFilter, colour::text);
+            keyFilterField.setAlpha (st.keyWhy.isNotEmpty() ? 0.45f : 1.0f);
+
+            // Look-ahead's field says its time, or that a follower's is off.
+            for (int i = 0; i < (int) choiceParams.size() && i < choiceBoxes.size(); ++i)
+                if (choiceParams[(size_t) i]->getSpec().id == "lookahead")
+                {
+                    auto& box = *choiceBoxes[i];
+                    box.changeItemText (2, st.linked ? juce::String ("On") : st.lookAhead.startsWith ("On") ? st.lookAhead : juce::String ("On"));
+                    box.changeItemText (1, st.linked ? st.lookAhead : juce::String ("Off"));
+                    box.setSelectedId (st.linked ? 1 : choiceParams[(size_t) i]->getChoiceIndex() + 1, juce::dontSendNotification);
+                    box.setEnabled (! st.linked);
+                    box.setAlpha (st.linked ? 0.45f : 1.0f);
+                    box.setTooltip (st.lookAheadWhy);
+                }
+                else if (choiceParams[(size_t) i]->getSpec().id == "smartCurve")
+                {
+                    choiceBoxes[i]->setVisible (st.smart);
+                    choiceBoxes[i]->setTooltip ("How Smart turns the noise down: Gate mutes by Range, Expander turns it down by the Ratio");
+                }
+        }
+    }
+
     /** Plugin blocks: a wider key column ("Stomp switch" on one line), as on the board. */
     int keyWidth() const noexcept
     {
@@ -936,9 +1431,10 @@ private:
     }
 
     // FX Units' PARAMETERS columns (fx-g7-on: name 50, bar 82, value 60, chip 40 in 250).
-    int paramNameW() const noexcept  { return fxType != nullptr ? 50 : size::inspectorNameW; }
-    int paramValueW() const noexcept { return fxType != nullptr ? 60 : size::meterValueW; }
-    int paramChipW() const noexcept  { return fxType != nullptr ? 40 : size::inspectorChipW; }
+    // The S2's (name 64, value 88: "4.0 · −66 dB") and the X4's (name 118, value 64, the chip column only when linked).
+    int paramNameW() const noexcept  { return s2 != nullptr ? 64 : x4 != nullptr ? 118 : fxType != nullptr ? 50 : size::inspectorNameW; }
+    int paramValueW() const noexcept { return s2 != nullptr ? 88 : x4 != nullptr ? 64 : fxType != nullptr ? 60 : size::meterValueW; }
+    int paramChipW() const noexcept  { return x4 != nullptr && ! shownGate.linked ? 0 : fxType != nullptr ? 40 : size::inspectorChipW; }
 
     static constexpr int fxTypeRowH = 18;     // "FX Unit · Pedal EQ · G7" (11.5 px on an 18 px line)
     static constexpr int fxButtonGap = 4;     // Character's field to Load capture…
@@ -973,6 +1469,18 @@ private:
     // FX Units
     const BlockType* fxType = nullptr;
     PedalEqBlock* pedalEq = nullptr;
+
+    // Gates (U2): what the link and the key rows show, compared on the UI timer.
+    GateBlock* gate = nullptr;
+    PedalGateBlock* s2 = nullptr;
+    StudioGateBlock* x4 = nullptr;
+
+    GateState shownGate;
+    juce::StringArray linkIds;
+    juce::ComboBox linkBox;
+    juce::TextButton keyButton;
+
+    std::vector<GateRow> gateRows;
     PresetBox presetBox;
     /** Character: a read-only field, its text on one line at full size with
         "…" (fx-g7-long-names), all of it in the tooltip. */
@@ -1002,6 +1510,7 @@ private:
     };
 
     CharacterField characterField;
+    CharacterField keyFilterField;   // the X4's "HP Off · LP Off" (set in the Display look or the Rack)
     juce::TextButton loadButton, removeButton;
     juce::OwnedArray<juce::ComboBox> choiceBoxes;
     std::vector<Parameter*> choiceParams;

@@ -13,6 +13,7 @@
 #include "session/PresetLibrary.h"
 #include "session/ShowSession.h"
 #include "ui/BlockPanel.h"
+#include "ui/Inspector.h"
 #include "ui/PedalGateStage.h"
 #include "ui/StudioGateRack.h"
 #include "ui/StudioGateStage.h"
@@ -696,6 +697,75 @@ public:
             engine.getChain()->getBlocks()[4]->setEnabled (true);
             expect (session.linkGate (5, {}));
             pumpUntil (engine, [&] { return ! session.isBuilding(); });
+        }
+
+        beginTest ("The inspectors: Linked to, Followers, Shared and Own, the noise floor, the X4's rows (fx-s2-on, -follower, fx-x4-display-smart)");
+        {
+            session.addBlock ("pedalGate", 6);
+            pumpUntil (engine, [&] { return ! session.isBuilding() && engine.getChain()->getBlocks().size() == 7; });
+            expect (session.linkGate (6, session.getBlockId (4)));
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+            session.setBlockStomp (4, 1);
+            session.setBlockStomp (5, 3);
+            session.setBlockStomp (6, 2);
+            playOneBlock (engine);
+
+            auto& blocks = engine.getChain()->getBlocks();
+
+            for (int i : { 4, 5, 6 })
+                if (auto* g = dynamic_cast<GateBlock*> (blocks[(size_t) i].get()))
+                    g->setLearnedFloorDb (-78.0f);
+
+            blocks[4]->findParameter ("threshold")->setValue (4.0f);
+            blocks[4]->findParameter ("decay")->setValue (3.0f);
+            blocks[4]->findParameter ("detect")->setValue (1.0f);
+            blocks[6]->findParameter ("threshold")->setValue (4.0f);
+            blocks[6]->findParameter ("decay")->setValue (2.0f);
+            blocks[6]->findParameter ("detect")->setValue (1.0f);
+
+            for (int i = 0; i < 4; ++i)
+                playOneBlock (engine);
+
+            juce::Component frame;
+            frame.setBounds (0, 0, 1440, 900);
+
+            const auto shot = [&] (int index, const char* target, juce::Rectangle<int> area, double limit)
+            {
+                Inspector inspector (session);
+                inspector.setPresetLibrary (&library);
+                frame.addAndMakeVisible (inspector);
+                // Taller than the board's 727: this patch has more assignments than the board's, and a
+                // scroll bar would narrow the rows.
+                inspector.setBounds (1160, 53, 272, 1200);
+                inspector.setBlock (engine.getChain(), index);
+                inspector.refresh();
+                const auto drawn = inspector.createComponentSnapshot (area - inspector.getPosition(), false, 1.0f);
+                const auto name = juce::String (target) + "-inspector";
+                writeSnapshot (drawn, name);
+
+                if (const auto t = gateTarget (juce::String (target).upToLastOccurrenceOf ("-params", false, false).isNotEmpty()
+                                                   && juce::String (target).endsWith ("-params") ? juce::String (target).dropLastCharacters (7) : juce::String (target)); t.isValid())
+                {
+                    const auto mean = meanDiffAt (t, area, drawn);
+                    logMessage (name + ": mean difference " + juce::String (mean, 2));
+                    expectLessThan (mean, limit, name);
+                }
+            };
+
+            // The leader: Linked to None, Followers LINK 1 Pedal Gate 2 with its note, Noise floor, Stomp 1.
+            shot (4, "fx-s2-on", { 1160, 214, 272, 180 }, 8.0);
+            // The follower: Linked to Pedal Gate 1, Shared, Own, Noise floor, Stomp 2; Threshold "4.0 · from Pedal Gate 1", LINK 1.
+            shot (6, "fx-s2-follower", { 1160, 214, 272, 167 }, 8.0);
+            shot (6, "fx-s2-follower-params", { 1160, 415, 272, 60 }, 10.0);   // two rows of text: Windows draws it a little differently
+
+            // The X4 in Smart (High gain's values): Mode, Smart curve, Key, Key filter, Look-ahead, Stereo, Linked to, Noise floor, Stomp 3.
+            auto* x4i = engine.getChain()->getBlocks()[5].get();
+            for (const auto& [id, v] : std::initializer_list<std::pair<const char*, float>> { { "mode", 3.0f }, { "smartOffset", 12.0f }, { "release", 60.485043f },
+                                                                                              { "attack", 0.3f }, { "ratio", 2.0f } })
+                x4i->findParameter (id)->setValue (v);
+
+            shot (5, "fx-x4-display-smart", { 1160, 158, 272, 296 }, 8.0);
+            shot (5, "fx-x4-display-smart-params", { 1160, 483, 272, 210 }, 8.0);
         }
 
         engine.audioDeviceStopped();
