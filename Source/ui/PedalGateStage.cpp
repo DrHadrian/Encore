@@ -55,9 +55,9 @@ juce::String PedalGateStage::thresholdValueText (float knob, float floorDb)
 
 juce::String PedalGateStage::decayValueText (float knob)
 {
-    // "About": to the nearest 10 ms (the release follows the note from this base).
+    // "About": the base release to the nearest ms (it follows the note from there).
     const auto ms = PedalGateBlock::releaseMsFor (knob);
-    return oneDecimal (knob) + dot() + "~" + juce::String (juce::roundToInt (ms / 10.0f) * 10) + " ms";
+    return oneDecimal (knob) + dot() + "~" + juce::String (juce::roundToInt (ms)) + " ms";
 }
 
 PedalGateStage::PedalGateStage (PedalGateBlock& b) : block (b)
@@ -190,7 +190,7 @@ void PedalGateStage::updateDisplay()
     else if (turning == kit::PedalGateFace::decay)
     {
         const auto ms = PedalGateBlock::releaseMsFor (knobValue (block, "decay"));
-        readout = "Decay " + oneDecimal (knobValue (block, "decay")) + dot() + "about " + juce::String (juce::roundToInt (ms / 10.0f) * 10)
+        readout = "Decay " + oneDecimal (knobValue (block, "decay")) + dot() + "about " + juce::String (juce::roundToInt (ms))
                   + " ms, follows the note";
     }
 

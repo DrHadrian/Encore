@@ -182,6 +182,7 @@ public:
             const juce::String minus (juce::CharPointer_UTF8 ("\xe2\x88\x92")), dot (juce::CharPointer_UTF8 (" \xc2\xb7 "));
             expectEquals (PedalGateStage::thresholdValueText (4.0f, -78.0f), "4.0" + dot + minus + "66 dB");
             expectEquals (PedalGateStage::decayValueText (3.0f), "3.0" + dot + "~60 ms");
+            expectEquals (PedalGateStage::decayValueText (2.0f), "2.0" + dot + "~42 ms", "fx-s2-follower: to the ms");
             expectEquals (PedalGateStage::dbText (-61.5f), minus + "62 dB");
         }
 
