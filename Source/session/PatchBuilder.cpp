@@ -65,8 +65,9 @@ bool isRigTestBuild() noexcept
 bool isOfferedForRigTest (const BlockType& type) noexcept
 {
     // Units whose UI is done and waits for the rig test (BUILD-PLAN-MODULES §1).
-    // None now: the Pedal EQ passed on 6 Dec 2026. Add the next unit's type id.
-    static const std::initializer_list<const char*> waitingForRigTest {};
+    // The gates (U2, 10 Dec 2026): the Gate pair comes with the Pedal Gate. The
+    // switch-over stays off in the rig-test build (isGateSwitchedOver).
+    static const std::initializer_list<const char*> waitingForRigTest { PedalGateBlock::typeId, StudioGateBlock::typeId };
 
     if (! isRigTestBuild() || ! type.hidden)
         return false;

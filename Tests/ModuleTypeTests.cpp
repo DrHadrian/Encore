@@ -44,6 +44,15 @@ public:
             for (const auto& t : menu)
                 expect (! t.hidden || isOfferedForRigTest (t), t.id);
 
+            // The gates wait for Adrian's rig test (U2 step 13): hidden, offered only in the rig-test build.
+            for (const auto* id : { PedalGateBlock::typeId, StudioGateBlock::typeId })
+            {
+                const auto* gate = findType (getBlockTypes(), id);
+                expect (gate != nullptr && gate->hidden, id);
+                expect (gate != nullptr && isOfferedForRigTest (*gate) == isRigTestBuild(), juce::String (id) + ": in the rig-test build only");
+                expect ((findType (menu, id) != nullptr) == isRigTestBuild(), juce::String (id) + " in this build's menu");
+            }
+
             // The menu players see: today's blocks, then the FX Units that passed
             // their rig test (the Pedal EQ, 6 Dec 2026).
             juce::StringArray ids;
