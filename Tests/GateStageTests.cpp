@@ -1077,6 +1077,121 @@ public:
             window.removeChildComponent (&strip);
         }
 
+        beginTest ("Linked to: None, EARLIER GATES, the leader ticked; a pick after the patch changed under the open menu does nothing (fx-gate-linked-menu, step 8)");
+        {
+            // The chain now: S2 · amp · S2 (the pair) · cab · gate · EQ · S2 (6, leader) · X4 · S2 (8, follower).
+            const auto firstPatch = session.getActivePatchId();
+            const auto leaderId = session.getBlockId (6);
+            expectEquals (session.getBlockRef (8, "linkTo"), leaderId, "the follower is linked to the S2 at 6");
+
+            juce::Component frame;
+            frame.setBounds (0, 0, 1440, 900);
+            Inspector inspector (session);
+            inspector.setPresetLibrary (&library);
+            frame.addAndMakeVisible (inspector);
+            inspector.setBounds (1160, 53, 272, 1200);
+            inspector.setBlock (engine.getChain(), 8);
+            inspector.refresh();
+
+            const auto findLinkBox = [&]() -> juce::ComboBox*
+            {
+                std::function<juce::ComboBox* (juce::Component&)> find = [&] (juce::Component& c) -> juce::ComboBox*
+                {
+                    if (auto* box = dynamic_cast<juce::ComboBox*> (&c); box != nullptr && box->getTitle() == "Linked to")
+                        return box;
+
+                    for (auto* child : c.getChildren())
+                        if (auto* found = find (*child))
+                            return found;
+
+                    return nullptr;
+                };
+                return find (inspector);
+            };
+
+            auto* box = findLinkBox();
+            expect (box != nullptr && box->isVisible(), "Linked to in the follower's inspector");
+
+            if (box != nullptr)
+            {
+                // The menu: None, the heading, then only the gates before this one (0, 2, 6 and the X4 at 7), the leader ticked.
+                juce::StringArray items;
+                juce::String heading;
+
+                for (juce::PopupMenu::MenuItemIterator it (*box->getRootMenu()); it.next();)
+                {
+                    if (it.getItem().isSectionHeader)
+                        heading = it.getItem().text;
+                    else if (it.getItem().itemID != 0)
+                        items.add (it.getItem().text);
+                }
+
+                expectEquals (heading, juce::String ("Earlier gates"));
+                expectEquals (items.joinIntoString (", "), juce::String ("None, Pedal Gate 1, Pedal Gate 2, Pedal Gate 3, Studio Gate"),
+                              "None and the four earlier gates, not this one");
+                expectEquals (box->getText(), juce::String ("Pedal Gate 3"), "the leader (the third S2) shown, ticked when the menu opens");
+
+                const auto pick = [&] (int itemId)
+                {
+                    box->setSelectedId (itemId, juce::sendNotification);   // what the menu's result does
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+                    pumpUntil (engine, [&] { return ! session.isBuilding(); });
+                };
+
+                // A pick on the menu as opened: None unlinks.
+                box->showPopup();
+                juce::PopupMenu::dismissAllActiveMenus();
+                pick (1);
+                expect (session.getBlockRef (8, "linkTo").isEmpty(), "None unlinks");
+
+                // Linked again by the menu: the leader's item.
+                inspector.refresh();
+                box = findLinkBox();
+                box->showPopup();
+                juce::PopupMenu::dismissAllActiveMenus();
+                pick (4);   // None, then the gates at 0, 2, 6, 7
+                expectEquals (session.getBlockRef (8, "linkTo"), leaderId, "the leader picked: linked");
+
+                // The menu opens here; another patch (with its own gates) plays before the pick.
+                inspector.refresh();
+                box = findLinkBox();
+                box->showPopup();
+                juce::PopupMenu::dismissAllActiveMenus();
+
+                const auto other = session.addPatch ("Other gates");
+                session.selectPatch (other);
+                pumpUntil (engine, [&] { return ! session.isBuilding(); });
+
+                // Shaped so that a pick resolved now would land: a linked S2 at 8 here too.
+                for (int at = 4; at <= 8; ++at)
+                {
+                    session.addBlock ("pedalGate", at);
+                    pumpUntil (engine, [&] { return ! session.isBuilding() && (int) engine.getChain()->getBlocks().size() == at + 1; });
+                }
+
+                expect (session.linkGate (8, session.getBlockId (4)));
+                pumpUntil (engine, [&] { return ! session.isBuilding(); });
+                expect (session.getBlockRef (8, "linkTo").isNotEmpty(), "the other patch's S2 at 8 linked");
+                const auto blocksInOther = engine.getChain()->getBlocks().size();
+                juce::StringArray linksBefore;
+
+                for (int i = 0; i < (int) blocksInOther; ++i)
+                    linksBefore.add (session.getBlockRef (i, "linkTo"));
+
+                pick (1);   // the stale menu's None (would unlink the old patch's follower)
+                pick (2);   // and an earlier gate
+
+                for (int i = 0; i < (int) blocksInOther; ++i)
+                    expectEquals (session.getBlockRef (i, "linkTo"), linksBefore[i], "the new patch untouched, block " + juce::String (i));
+
+                session.selectPatch (firstPatch);
+                pumpUntil (engine, [&] { return ! session.isBuilding(); });
+                expectEquals (session.getBlockRef (8, "linkTo"), leaderId, "the old patch untouched too");
+            }
+
+            frame.removeChildComponent (&inspector);
+        }
+
         engine.audioDeviceStopped();
     }
 };

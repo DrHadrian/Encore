@@ -193,18 +193,30 @@ public:
         setVariant (linkBox, Variant::popup);
         linkBox.setTitle ("Linked to");
         linkBox.setTooltip ("Share an earlier gate's detector and Threshold");
+        linkBox.onShowPopup = [this]
+        {
+            const auto index = owner.blockIndex;
+            linkBox.opened = { owner.session.getActivePatchId(), index >= 0 ? owner.session.getBlockId (index) : juce::String(), index, linkIds };
+        };
         linkBox.onChange = [this]
         {
             if (updating || owner.blockIndex < 0)
                 return;
 
+            // The patch, block and items as they were when the menu opened (U1 audit item 1): a pick
+            // made after the patch changed under the open menu belongs to the old patch, so does nothing.
             const auto id = linkBox.getSelectedId();
-            const auto leaderId = id >= 2 && id - 2 < linkIds.size() ? linkIds[id - 2] : juce::String();
-            const auto patchId = owner.session.getActivePatchId();
-            const auto blockId = owner.session.getBlockId (owner.blockIndex);
+            const auto& opened = linkBox.opened;
+            const auto leaderId = id >= 2 && id - 2 < opened.linkIds.size() ? opened.linkIds[id - 2] : juce::String();
+            const auto patchId = opened.patchId;
+            const auto blockId = opened.blockId;
+            const auto index = opened.blockIndex;
+
+            if (patchId.isEmpty() || blockId.isEmpty() || index < 0)
+                return;
 
             // Rebuilds the patch (and may replace this inspector's block): after the menu, if it's still the same block.
-            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<Content> (this), index = owner.blockIndex, leaderId, patchId, blockId]
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<Content> (this), index, leaderId, patchId, blockId]
             {
                 if (safe == nullptr)
                     return;
@@ -446,7 +458,9 @@ public:
                 else
                 {
                     auto* param = p.get();
-                    params.push_back ({ param, {}, -1, false, -1.0f });
+                    ParamRow row;
+                    row.parameter = param;
+                    params.push_back (row);
                     auto* l = values.add (new juce::Label());
                     l->setFont (font (type::body));
                     l->setJustificationType (juce::Justification::centredRight);
@@ -1298,31 +1312,8 @@ private:
         const auto leaderName = st.leaderId.isNotEmpty() ? nameOf (st.leaderId) : juce::String();
 
         // LINK n: the groups in chain order, numbered by their leaders (a gate with followers).
-        const auto groupOf = [patch] (const juce::String& leaderId)
-        {
-            int n = 0;
-
-            if (patch != nullptr)
-                for (const auto i : blockNames::chainOrder (*patch))
-                {
-                    const auto* b = patch->blockAt (i);
-                    bool leads = false;
-
-                    for (int j = 0; b != nullptr && j < patch->numBlocks() && ! leads; ++j)
-                        if (const auto* f = patch->blockAt (j); f != nullptr && f->refs.count ("linkTo") > 0 && f->refs.at ("linkTo") == b->id)
-                            leads = true;
-
-                    if (leads)
-                    {
-                        ++n;
-
-                        if (b->id == leaderId)
-                            return n;
-                    }
-                }
-
-            return 0;
-        };
+        // LINK n: the shared rule (the chain tiles' marks use it too).
+        const auto groupOf = [patch] (const juce::String& memberId) { return patch != nullptr ? blockNames::linkGroup (*patch, memberId) : 0; };
 
         if (st.linked)
         {
@@ -1385,6 +1376,9 @@ private:
         linkIds = st.linkIds;
         linkBox.clear (juce::dontSendNotification);
         linkBox.addItem ("None", 1);
+
+        if (! st.linkNames.isEmpty())
+            linkBox.addSectionHeading ("Earlier gates");   // fx-gate-linked-menu (later gates aren't offered)
 
         for (int i = 0; i < st.linkNames.size(); ++i)
             linkBox.addItem (st.linkNames[i], i + 2);
@@ -1477,7 +1471,28 @@ private:
 
     GateState shownGate;
     juce::StringArray linkIds;
-    juce::ComboBox linkBox;
+    /** Linked to: remembers what its menu was opened on (patch, block, the earlier gates' ids). */
+    struct LinkBox final : juce::ComboBox
+    {
+        struct Opened
+        {
+            juce::String patchId, blockId;
+            int blockIndex = -1;
+            juce::StringArray linkIds;
+        } opened;
+
+        std::function<void()> onShowPopup;
+
+        void showPopup() override
+        {
+            if (onShowPopup != nullptr)
+                onShowPopup();
+
+            juce::ComboBox::showPopup();
+        }
+    };
+
+    LinkBox linkBox;
     juce::TextButton keyButton;
 
     std::vector<GateRow> gateRows;
