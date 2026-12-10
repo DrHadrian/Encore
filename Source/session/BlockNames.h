@@ -40,4 +40,9 @@ juce::String nameOf (const PatchModel&, const juce::String& blockId);
     (GATE-PLAN decision 10). */
 bool isEarlier (const PatchModel&, int earlier, int later);
 
+/** A gate's link group (U2, link marks "LINK 1"): groups are numbered by their
+    leaders (a gate another gate links to) in chain order. For a leader its own
+    number, for a follower its leader's; 0 when it isn't linked. */
+int linkGroup (const PatchModel&, const juce::String& blockId);
+
 } // namespace encore::blockNames

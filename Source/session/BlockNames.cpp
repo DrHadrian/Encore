@@ -114,4 +114,49 @@ bool isEarlier (const PatchModel& patch, int earlier, int later)
     return false;
 }
 
+int linkGroup (const PatchModel& patch, const juce::String& blockId)
+{
+    const auto linkOf = [&patch] (int i) -> juce::String
+    {
+        const auto* b = patch.blockAt (i);
+        const auto it = b != nullptr ? b->refs.find ("linkTo") : std::map<juce::String, juce::String>::const_iterator();
+        return b != nullptr && it != b->refs.end() ? it->second : juce::String();
+    };
+
+    // The leader this block's group belongs to: itself if something links to it, else its own leader.
+    juce::String leader;
+
+    for (int i = 0; i < patch.numBlocks() && leader.isEmpty(); ++i)
+        if (linkOf (i) == blockId)
+            leader = blockId;
+
+    for (int i = 0; i < patch.numBlocks() && leader.isEmpty(); ++i)
+        if (const auto* b = patch.blockAt (i); b != nullptr && b->id == blockId)
+            leader = linkOf (i);
+
+    if (leader.isEmpty())
+        return 0;
+
+    int n = 0;
+
+    for (const auto i : chainOrder (patch))
+    {
+        const auto* b = patch.blockAt (i);
+        bool leads = false;
+
+        for (int j = 0; b != nullptr && j < patch.numBlocks() && ! leads; ++j)
+            leads = linkOf (j) == b->id;
+
+        if (leads)
+        {
+            ++n;
+
+            if (b->id == leader)
+                return n;
+        }
+    }
+
+    return 0;
+}
+
 } // namespace encore::blockNames
