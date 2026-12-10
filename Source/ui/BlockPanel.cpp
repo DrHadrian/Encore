@@ -9,6 +9,7 @@
 #include "engine/blocks/NamAmpBlock.h"
 #include "engine/blocks/PedalEqBlock.h"
 #include "engine/blocks/PedalGateBlock.h"
+#include "engine/blocks/StudioGateBlock.h"
 #include "engine/blocks/SplitBlocks.h"
 #include "session/PresetLibrary.h"
 #include "session/ShowSession.h"
@@ -16,6 +17,7 @@
 #include "ui/FxPresets.h"
 #include "ui/PedalEqStage.h"
 #include "ui/PedalGateStage.h"
+#include "ui/StudioGateStage.h"
 #include "session/BlockNames.h"
 #include "ui/kit/AmpTemplates.h"
 #include "ui/kit/Chip.h"
@@ -564,13 +566,14 @@ BlockPanel::BlockPanel (Block& blockToEdit) : block (blockToEdit)
     const auto* plugin = dynamic_cast<const PluginBlock*> (&block);
     auto shown = 0;
 
-    // The G7 and the S2 draw their own controls (their faces, curve and display): no knobs.
+    // The G7, the S2 and the X4 draw their own controls (faces, curve, display, knob row): no knobs.
     auto* g7 = dynamic_cast<PedalEqBlock*> (&block);
     auto* s2 = dynamic_cast<PedalGateBlock*> (&block);
+    auto* x4 = dynamic_cast<StudioGateBlock*> (&block);
 
     for (auto& p : block.getParameters())
     {
-        if (g7 != nullptr || s2 != nullptr)
+        if (g7 != nullptr || s2 != nullptr || x4 != nullptr)
             break;
 
         if (plugin != nullptr && shown++ >= size::pluginPanelKnobs)
@@ -705,6 +708,24 @@ BlockPanel::BlockPanel (Block& blockToEdit) : block (blockToEdit)
         addAndMakeVisible (*pedalGate);
     }
 
+    // The X4, look Display: its mode row, display and knob row in place of the gear (README §4).
+    if (x4 != nullptr)
+    {
+        gear->setVisible (false);
+        studioGate = std::make_unique<StudioGateStage> (*x4);
+        studioGate->getExpressionPedal = [this] (const juce::String& id) { return getExpressionPedal != nullptr ? getExpressionPedal (id) : 0; };
+        studioGate->onExpressionMenu = [this] (const juce::String& id, juce::Component& target) { showExpressionMenu (id, target); };
+        studioGate->onKeyMenu = [this] (juce::Component& target) { showKeyMenu (target); };
+        studioGate->onEdited = [this]
+        {
+            updateHeader();
+
+            if (onEdited != nullptr)
+                onEdited();
+        };
+        addAndMakeVisible (*studioGate);
+    }
+
     refresh();
 }
 
@@ -829,6 +850,42 @@ void BlockPanel::showExpressionMenu (const juce::String& id, juce::Component& ta
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target));
 }
 
+void BlockPanel::showKeyMenu (juce::Component& target)
+{
+    // The X4's key (README §5): Input, Guitar. Audio inputs and earlier blocks come with the key refs (U2 step 8).
+    auto* key = block.findParameter ("key");
+
+    if (key == nullptr)
+        return;
+
+    const auto current = juce::roundToInt (key->getValue());
+    juce::Component::SafePointer<BlockPanel> safe (this);
+    const auto pick = [safe] (StudioGateBlock::Key k)
+    {
+        return [safe, k]
+        {
+            if (safe == nullptr)
+                return;
+
+            if (auto* p = safe->block.findParameter ("key"))
+                p->setValue ((float) k);
+
+            safe->refresh();
+
+            if (safe->onEdited != nullptr)
+                safe->onEdited();
+        };
+    };
+
+    juce::PopupMenu menu;
+    juce::PopupMenu::Item input ("Input"), guitar ("Guitar");
+    input.setTicked (current == (int) StudioGateBlock::Key::input).setAction (pick (StudioGateBlock::Key::input));
+    guitar.setTicked (current == (int) StudioGateBlock::Key::guitar).setAction (pick (StudioGateBlock::Key::guitar));
+    menu.addItem (input);
+    menu.addItem (guitar);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target).withMinimumWidth (210));
+}
+
 void BlockPanel::setStatusLight (juce::String text, std::function<bool()> isLit)
 {
     statusLabel = std::move (text);
@@ -924,6 +981,10 @@ juce::String BlockPanel::headerLabel() const
     if (const auto* type = fxType (block))
     {
         auto label = type->displayName + middot() + type->model;
+
+        // The X4: its mode ("Studio Gate · X4 · Gate", X4Edit).
+        if (const auto* mode = dynamic_cast<const StudioGateBlock*> (&block) != nullptr ? const_cast<Block&> (block).findParameter ("mode") : nullptr)
+            label << middot() << mode->toText (mode->getValue());
 
         if (block.getFileSlot() != nullptr)
             label << middot() << (shownFile == "(none)" ? juce::String ("DSP only") : shownFile);
@@ -1074,6 +1135,9 @@ void BlockPanel::refresh()
     if (pedalGate != nullptr)
         pedalGate->refresh();
 
+    if (studioGate != nullptr)
+        studioGate->refresh();
+
     if (fx != nullptr)
         updateFxHeader();
 
@@ -1211,6 +1275,9 @@ void BlockPanel::resized()
 
     if (pedalGate != nullptr)
         pedalGate->setBounds (getContentBounds());
+
+    if (studioGate != nullptr)
+        studioGate->setBounds (getContentBounds());
 }
 
 void BlockPanel::layOutGear()

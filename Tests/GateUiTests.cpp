@@ -26,6 +26,7 @@
 #include "ui/theme/EncoreFxTheme.h"
 #include "ui/theme/EncoreTheme.h"
 
+#include "GateBoardSim.h"
 #include "UiSnapshot.h"
 #include "ui/theme/FocusRings.h"
 
@@ -95,77 +96,6 @@ namespace
 
         return sum / (3.0 * area.getWidth() * area.getHeight());
     }
-
-    /** The boards' recorded playing (S2Edit / X4Edit gSim, gRun): 4 s in 160 steps of 25 ms,
-        palm-mute chugs, a fast run, a held chord, over a noise floor. */
-    struct BoardSim
-    {
-        static std::function<double()> rand (juce::uint32 seed)
-        {
-            return [s = seed]() mutable { s = s * 1664525u + 1013904223u; return (double) s / 4294967296.0; };
-        }
-
-        static std::vector<double> levels (int n, juce::uint32 seed, double floor, double lift)
-        {
-            static const double events[][3] { { 6, -16, 3.2 }, { 14, -17, 3.4 }, { 22, -15, 3.0 }, { 30, -18, 3.6 }, { 44, -14, 1.6 },
-                                               { 70, -20, 5.5 }, { 74, -21, 5.5 }, { 78, -20, 5.5 }, { 82, -19, 5.5 }, { 100, -12, 0.55 } };
-            auto r = rand (seed);
-            std::vector<double> lv;
-
-            for (int i = 0; i < n; ++i)
-            {
-                const auto noise = floor + (r() - 0.5) * 4.0;
-                auto sig = -140.0;
-
-                for (const auto& e : events)
-                    if (i >= e[0])
-                        sig = std::max (sig, e[1] + lift - (i - e[0]) * e[2]);
-
-                lv.push_back (10.0 * std::log10 (std::pow (10.0, noise / 10.0) + std::pow (10.0, sig / 10.0)));
-            }
-
-            return lv;
-        }
-
-        /** gRun's gate mode: the gain in dB per step. */
-        static std::vector<double> gate (const std::vector<double>& key, double thr, double hyst, int holdSteps, double rel, double att, double range)
-        {
-            std::vector<double> g;
-            bool open = true;
-            int hold = 0;
-            double gain = 0.0;
-
-            for (const auto x : key)
-            {
-                if (x >= thr) { open = true; hold = holdSteps; }
-                else if (open && x < thr - hyst) { if (hold > 0) --hold; else open = false; }
-
-                const auto target = open ? 0.0 : range;
-                gain = target > gain ? std::min (target, gain + att) : std::max (target, gain - rel);
-                g.push_back (gain);
-            }
-
-            return g;
-        }
-
-        static std::vector<GateDisplay::Frame> frames (const std::vector<double>& input, const std::vector<double>& key, const std::vector<double>& g)
-        {
-            std::vector<GateDisplay::Frame> out;
-
-            for (size_t i = 0; i < input.size(); ++i)
-            {
-                GateDisplay::Frame f;
-                f.inputDb = (float) input[i];
-                f.keyDb = (float) key[i];
-                f.outputDb = (float) std::max (-90.0, input[i] + g[i]);
-                f.reductionDb = (float) -g[i];
-                f.open = g[i] > -3.0;
-                out.push_back (f);
-            }
-
-            return out;
-        }
-    };
 
     /** board S2Edit's history: Detect Guitar (floor -78), Threshold 4.0 (-66 dB), Decay 3.0, Hard. */
     std::vector<GateDisplay::Frame> s2BoardFrames (double thresholdKnob = 4.0, double decayKnob = 3.0, bool soft = false)

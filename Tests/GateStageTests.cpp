@@ -5,15 +5,21 @@
 // (docs/design/reference/fx-gates-README.md §4).
 
 #include "FakeDevice.h"
+#include "GateBoardSim.h"
 #include "UiSnapshot.h"
 
 #include "engine/blocks/PedalGateBlock.h"
+#include "engine/blocks/StudioGateBlock.h"
 #include "session/PresetLibrary.h"
 #include "session/ShowSession.h"
 #include "ui/BlockPanel.h"
 #include "ui/PedalGateStage.h"
+#include "ui/StudioGateStage.h"
 #include "ui/theme/EncoreFxTheme.h"
 #include "ui/theme/FocusRings.h"
+#include "ui/kit/ClickFocus.h"
+
+#include <map>
 
 namespace encore::test
 {
@@ -179,6 +185,223 @@ public:
         }
 
         panelOwner.reset();
+
+        //======================================================================
+        beginTest ("The X4, look Display (board X4Edit, fx-x4-display-on): a new X4 with the code's defaults");
+        session.addBlock ("studioGate", 5);
+        pumpUntil (engine, [&] { return ! session.isBuilding() && engine.getChain() != nullptr && engine.getChain()->getBlocks().size() == 6; });
+        auto* x4 = dynamic_cast<StudioGateBlock*> (engine.getChain()->getBlocks()[5].get());
+        expect (x4 != nullptr);
+
+        if (x4 == nullptr)
+            return;
+
+        auto x4Owner = std::make_unique<BlockPanel> (*x4);
+        auto& x4Panel = *x4Owner;
+        window.addAndMakeVisible (x4Panel);
+        x4Panel.setFxUnit (session, 5, library, [] { return true; }, [] (bool) {});
+        x4Panel.setBounds (266, 236, 886, 544);
+        x4Panel.refresh();
+        auto* x4Stage = x4Panel.getStudioGateStage();
+        expect (x4Stage != nullptr, "an X4's panel has the X4's stage");
+
+        if (x4Stage == nullptr)
+            return;
+
+        x4Stage->getDisplay().setFramesForTests (x4BoardFrames());
+        x4Panel.refresh();
+        const auto target = gateTarget ("fx-x4-display-on");
+
+        const auto compare = [&] (const juce::Image& t, const juce::String& name, juce::Rectangle<int> area, double limit)
+        {
+            const auto drawn = x4Panel.createComponentSnapshot (area - x4Panel.getPosition(), false, 1.0f);
+            writeSnapshot (drawn, name);
+
+            if (t.isValid())
+            {
+                const auto mean = meanDiffAt (t, area, drawn);
+                logMessage (name + ": mean difference " + juce::String (mean, 2));
+                expectLessThan (mean, limit, name);
+            }
+        };
+
+        {
+            const auto keys = inWindow (x4Stage->getModeKeys());
+            expect (keys.getPosition() == juce::Point<int> (279, 270) && keys.getHeight() == 24, "the mode keys");
+            expectWithinAbsoluteError (keys.getWidth(), 213, 5, "the mode keys' width: their words (JUCE's Inter is a little wider)");
+            expectEquals (x4Stage->getWellBounds().translated (inWindow (*x4Stage).getX(), inWindow (*x4Stage).getY()).toString(),
+                          juce::Rectangle<int> (279, 302, 860, 305).toString(), "the well grows");
+            expectEquals (x4Stage->getKnobGroupBounds().translated (inWindow (*x4Stage).getX(), inWindow (*x4Stage).getY()).toString(),
+                          juce::Rectangle<int> (279, 615, 860, 152).toString(), "the knob row's group");
+
+            // The row's controls, each where it is drawn against where the board has it (their words make them a little wider).
+            const auto compareControl = [&] (juce::Component& c, const juce::String& name, juce::Rectangle<int> boardRect, double limit)
+            {
+                const auto at = inWindow (c);
+                const auto drawn = x4Panel.createComponentSnapshot (juce::Rectangle<int> (at.getX(), at.getY(), boardRect.getWidth(), boardRect.getHeight()) - x4Panel.getPosition(), false, 1.0f);
+                writeSnapshot (drawn, name);
+                // The board sits at fractional pixels (662.7): the best of the 1 px shifts.
+                auto mean = 1.0e9;
+
+                for (int dy = -1; dy <= 1; ++dy)
+                    for (int dx = -1; dx <= 1; ++dx)
+                        mean = std::min (mean, meanDiffAt (target, boardRect.translated (dx, dy), drawn));
+
+                logMessage (name + ": mean difference " + juce::String (mean, 2));
+                expectLessThan (mean, limit, name);
+            };
+
+            // Small text controls drawn by the kit's own buttons and fields: their 11-12 px words differ by
+            // rasterisation from Chrome's (sub-pixel), so a looser bound than the large areas.
+            if (target.isValid())
+            {
+                compareControl (x4Stage->getModeKeys(), "fx-x4-display-on-modes", { 279, 270, 40, 24 }, 8.0);
+                compareControl (x4Stage->getKeyButton(), "fx-x4-display-on-key", { 537, 271, 118, 22 }, 12.0);
+                compareControl (x4Stage->getKeyHighPass(), "fx-x4-display-on-hp", { 663, 271, 64, 22 }, 12.0);
+                compareControl (x4Stage->getListenButton(), "fx-x4-display-on-listen", { 807, 273, 46, 18 }, 12.0);
+                compareControl (x4Stage->getLookAheadButton(), "fx-x4-display-on-lookahead", { 870, 273, 76, 18 }, 12.0);
+                compareControl (x4Stage->getLookAheadTime(), "fx-x4-display-on-time", { 954, 271, 52, 22 }, 8.0);
+            }
+            compare (target, "fx-x4-display-on-history", { 280, 303, 673, 303 }, 8.0);
+            compare (target, "fx-x4-display-on-side", { 954, 303, 184, 303 }, 8.0);
+            compare (target, "fx-x4-display-on-knobs", { 279, 615, 860, 152 }, 8.0);
+            compare (target, "fx-x4-display-on-header", { 267, 237, 300, 25 }, 8.0);
+            compare (target, "fx-x4-display-on-stage", { 266, 262, 886, 518 }, 8.0);
+        }
+
+        beginTest ("The X4's other looks against their targets (board X4Edit's states and history)");
+        {
+            struct Case
+            {
+                const char* target;
+                std::map<juce::String, float> params;
+                float floorDb;
+                std::vector<GateDisplay::Frame> frames;
+                bool history, on;
+                std::function<void()> extra;
+            };
+
+            const auto reset = [&]
+            {
+                for (auto& p : x4->getParameters())
+                    p->setValue (p->getSpec().defaultValue);
+
+                x4->setEnabled (true);
+            };
+
+            const std::vector<Case> cases {
+                { "fx-x4-display-expander", { { "mode", 1.0f }, { "ratio", 2.0f }, { "threshold", -55.0f }, { "range", -20.0f } }, -78.0f,
+                  x4BoardFrames ("exp", -55.0, 6.0, 20.0, 0.5, 80.0, -20.0, 2.0), true, true, {} },
+                { "fx-x4-display-smart", { { "mode", 3.0f }, { "smartOffset", 12.0f }, { "release", 60.485043f }, { "attack", 0.3f }, { "ratio", 2.0f } }, -78.0f,
+                  x4BoardFrames ("gate", -66.0, 6.0, 20.0, 0.3, 60.485043, -90.0, 2.0), true, true, {} },
+                { "fx-x4-display-smart-expander", { { "mode", 3.0f }, { "smartOffset", 6.0f }, { "release", 182.92203f }, { "smartCurve", 1.0f },
+                                                     { "range", -15.0f }, { "key", 0.0f }, { "attack", 0.3f }, { "ratio", 2.0f } }, -60.0f,
+                  x4BoardFrames ("exp", -54.0, 6.0, 20.0, 0.3, 182.92203, -15.0, 2.0, false), true, true, {} },
+                { "fx-x4-display-lookahead", { { "lookahead", 1.0f } }, -78.0f, x4BoardFrames(), true, true, {} },
+                // Off: asleep, so the board's history has no gain reduction (Range 0 dB runs it unchanged).
+                { "fx-x4-display-off", {}, -78.0f, x4BoardFrames ("gate", -60.0, 6.0, 20.0, 0.5, 80.0, 0.0), true, false, {} },
+                { "fx-x4-display-focus-knob", {}, -78.0f, x4BoardFrames(), false, true,
+                  [&] { kit::clickFocus::take (x4Stage->getKnob (1)); } },
+            };
+
+            for (const auto& c : cases)
+            {
+                reset();
+
+                for (const auto& [id, v] : c.params)
+                    x4->findParameter (id)->setValue (v);
+
+                x4->setLearnedFloorDb (c.floorDb);
+                x4->setEnabled (c.on);
+                x4Stage->getDisplay().setFramesForTests (c.frames);
+                x4Panel.refresh();
+
+                if (c.extra != nullptr)
+                    c.extra();
+
+                const auto t = gateTarget (c.target);
+                const juce::String name (c.target);
+
+                if (c.history)
+                    compare (t, name + "-history", { 280, 303, 673, 303 }, 8.0);
+
+                compare (t, name + "-side", { 954, 303, 184, 303 }, 8.0);
+                compare (t, name + "-knobs", { 279, 615, 860, 152 }, 8.0);
+
+                if (kit::clickFocus::holder() != nullptr)
+                    kit::clickFocus::release (*kit::clickFocus::holder());
+            }
+
+            reset();
+            x4->setLearnedFloorDb (-78.0f);
+            x4Stage->getDisplay().setFramesForTests (x4BoardFrames());
+            x4Panel.refresh();
+        }
+
+        beginTest ("The X4's words and greyed controls (README §5, §6; correction 2)");
+        {
+            const juce::String minus (juce::CharPointer_UTF8 ("\xe2\x88\x92"));
+            const juce::StringArray values { minus + "60.0 dB", minus + "90 dB", "1:4.0", "0.50 ms", "20 ms", "80 ms", "6.0 dB", "10.0 ms" };
+
+            for (int i = 0; i < StudioGateStage::numKnobs; ++i)
+                expectEquals (x4Stage->getKnob (i).getValueText(), values[i]);
+
+            expect (x4Stage->getKnob (2).isGreyed() && x4Stage->getKnob (2).getTooltip() == "Ratio is used in Expander mode", "Ratio greyed outside Expander");
+            expect (! x4Stage->getKnob (6).isGreyed(), "Hysteresis is live in every mode");
+            expect (x4Stage->getKnob (6).getTooltip().startsWith ("Hysteresis: how far below the threshold the level must fall before the gate closes (or a ducker lets go)"));
+            expect (x4Stage->getLookAheadTime().isGreyed() && x4Stage->getLookAheadTime().getTooltip() == "Switch Look-ahead on first");
+            expectEquals (x4Stage->getKeyHighPass().getText(), juce::String ("Off"));
+            expectEquals (x4Stage->getKeyButton().getButtonText(), juce::String ("Guitar"));
+            expect (x4Stage->getHelpText() == "Below the threshold it turns down by Range.");
+            expect (x4Stage->getTransfer().getTitle() == "Transfer curve: Gate, threshold " + minus + "60 dB, range " + minus + "90 dB");
+        }
+
+        beginTest ("The X4's knobs: drag, keys after a click (0.5 dB, Shift 0.1), double-click resets; nothing by Tab");
+        {
+            auto& range = x4Stage->getKnob (1);
+            expect (! range.getWantsKeyboardFocus(), "not in the Tab order");
+            range.onChange (0.5f);
+            expectWithinAbsoluteError (x4->findParameter ("range")->getValue(), -45.0f, 0.5f);
+            range.keyPressed (juce::KeyPress (juce::KeyPress::upKey));
+            expectWithinAbsoluteError (x4->findParameter ("range")->getValue(), -44.0f, 0.51f);
+            range.onReset();
+            expectWithinAbsoluteError (x4->findParameter ("range")->getValue(), -90.0f, 1.0e-3f);
+            x4Panel.refresh();
+            expectEquals (range.getValueText(), juce::String (juce::CharPointer_UTF8 ("\xe2\x88\x92")) + "90 dB");
+        }
+
+        beginTest ("Modes: Expander lights Ratio; Smart shows the Smart curve pair and THRESH turns Threshold (Smart)");
+        {
+            x4Stage->getModeKeys().getSegmentButton (1)->triggerClick();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            expectEquals (juce::roundToInt (x4->findParameter ("mode")->getValue()), 1);
+            expect (! x4Stage->getKnob (2).isGreyed(), "Ratio live in Expander");
+            expect (x4Panel.getTitle().isNotEmpty());
+            x4Stage->getModeKeys().getSegmentButton (3)->triggerClick();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            expect (x4Stage->getSmartCurve().isVisible(), "the Smart curve pair in Smart");
+            expectEquals (x4Stage->knobParameter (0), juce::String ("smartOffset"));
+            expectEquals (x4Stage->getKnob (0).getValueText(), juce::String ("9.0 dB"));
+            expect (x4Stage->getKnob (2).isGreyed() && x4Stage->getKnob (2).getTooltip() == "Ratio is used when the Smart curve is Expander");
+            x4Stage->getModeKeys().getSegmentButton (0)->triggerClick();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            expect (! x4Stage->getSmartCurve().isVisible());
+        }
+
+        beginTest ("The smallest window (fx-x4-display-small): the row wraps (Look-ahead on a second line), the help hidden, the knobs closer");
+        {
+            x4Panel.setBounds (266, 236, 626, 364);
+            x4Panel.refresh();
+            const auto origin = inWindow (*x4Stage).getPosition();
+            expectEquals (inWindow (x4Stage->getLookAheadButton()).getY(), 302 + 2, "Look-ahead on the second line");
+            expectEquals (x4Stage->getWellBounds().translated (origin.x, origin.y).getY(), 332);
+            expect (! x4Stage->isHelpShown(), "no help line at 720 px");
+            expectEquals (x4Stage->getKnobGroupBounds().translated (origin.x, origin.y).toString(), juce::Rectangle<int> (279, 471, 600, 116).toString());
+            x4Panel.setBounds (266, 236, 886, 544);
+            x4Panel.refresh();
+        }
+
+        x4Owner.reset();
         engine.audioDeviceStopped();
     }
 };

@@ -23,6 +23,7 @@ namespace encore
 
 class PedalEqStage;
 class PedalGateStage;
+class StudioGateStage;
 namespace fxPresets { struct Target; }
 class PresetLibrary;
 class ShowSession;
@@ -92,6 +93,7 @@ public:
 
     /** The S2's block stage, if this block is a Pedal Gate (tests). */
     PedalGateStage* getPedalGateStage() const noexcept { return pedalGate.get(); }
+    StudioGateStage* getStudioGateStage() const noexcept { return studioGate.get(); }
 
     /** The FX header's buttons (tests): Preset, A, B, Curve. */
     juce::TextButton* getPresetButton() noexcept { return fx != nullptr ? &presetButton : nullptr; }
@@ -105,6 +107,7 @@ public:
     /** The expression pedal menu for a parameter, aimed at `target` (a knob,
         a G7 fader or curve point). */
     void showExpressionMenu (const juce::String& paramId, juce::Component& target);
+    void showKeyMenu (juce::Component& target);   // the X4's key
 
     /** Opens the chooser for the block's file (the header's file button; the
         inspector's Load capture…). */
@@ -188,6 +191,7 @@ private:
     std::unique_ptr<Gear> gear;
     std::unique_ptr<PedalEqStage> pedalEq;   // the G7's curve and pedal (in place of the gear)
     std::unique_ptr<PedalGateStage> pedalGate;   // the S2's display and pedal
+    std::unique_ptr<StudioGateStage> studioGate; // the X4's Display look
     std::unique_ptr<FxContext> fx;
     juce::TextButton presetButton, aButton, bButton, curveButton;
     juce::String shownPresetText, shownChip;
