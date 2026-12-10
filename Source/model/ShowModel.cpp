@@ -286,6 +286,33 @@ const AmpPreset* ShowModel::findAmp (const juce::String& ampId) const
     return nullptr;
 }
 
+namespace
+{
+    // Off until the gates' rig test has passed (BUILD-PLAN-MODULES §1.6).
+    constexpr bool gateSwitchOverShipped = false;
+    bool gateSwitchedOver = gateSwitchOverShipped;
+}
+
+bool isGateSwitchedOver() noexcept         { return gateSwitchedOver; }
+void setGateSwitchedOver (bool on) noexcept { gateSwitchedOver = on; }
+
+bool ShowModel::usesStudioGateAsGate() const
+{
+    if (! isGateSwitchedOver())
+        return false;
+
+    bool uses = false;
+
+    forEachPatch ([&uses] (const PatchModel& p)
+    {
+        for (const auto& lane : p.lanes)
+            for (const auto& b : lane.blocks)
+                uses = uses || b.type == "studioGate";
+    });
+
+    return uses;
+}
+
 juce::String presetTypeOf (const juce::String& blockType)
 {
     return blockType == "gate" ? juce::String ("studioGate") : blockType;

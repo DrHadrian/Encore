@@ -83,7 +83,8 @@ std::vector<BlockType> getMenuBlockTypes()
     std::vector<BlockType> menu;
 
     for (const auto& type : getBlockTypes())
-        if (! type.hidden || isOfferedForRigTest (type))
+        if ((! type.hidden || isOfferedForRigTest (type))
+            && ! (isGateSwitchedOver() && type.id == NoiseGateBlock::typeId))   // the X4 takes its place (decision 41)
             menu.push_back (type);
 
     return menu;

@@ -115,4 +115,29 @@ BlockModel convertOldGate (const BlockModel& gate)
     return converted;
 }
 
+bool switchOverGates (PatchModel& patch)
+{
+    if (! isGateSwitchedOver())
+        return false;
+
+    bool changed = false;
+
+    for (auto& lane : patch.lanes)
+        for (auto& b : lane.blocks)
+            if (b.type == NoiseGateBlock::typeId)
+            {
+                b = convertOldGate (b);
+                changed = true;
+            }
+
+    return changed;
+}
+
+bool switchOverGates (ShowModel& show)
+{
+    bool changed = false;
+    show.forEachPatch ([&changed] (PatchModel& p) { changed = switchOverGates (p) || changed; });
+    return changed;
+}
+
 } // namespace encore

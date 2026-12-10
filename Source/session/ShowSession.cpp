@@ -172,6 +172,7 @@ void ShowSession::adoptShow (ShowModel newShow, const ShowFolder& newFolder)
     player.publish ({});
 
     show = std::move (newShow);
+    switchOverGates (show);   // today's gates as X4s, once the switch-over is on (U2 step 12)
     renumberCues();   // numbers always follow the order (older shows may differ)
     folder = newFolder;
     dirty = false;
@@ -681,6 +682,7 @@ juce::String ShowSession::addPatch (const juce::String& name)
 {
     captureAll();
     auto patch = makeDefaultPatch (name);
+    switchOverGates (patch);   // the default rig's gate as an X4, once the switch-over is on
 
     // Start from the amp and cab currently in use: quicker than starting blank.
     if (auto* current = findPatchForKey (activePatchId))

@@ -87,7 +87,8 @@ namespace
     {
         auto o = object();
         set (o, "id", b.id);
-        set (o, "type", b.type);
+        // After the switch-over the X4 is saved as "gate" (schema 6, ShowModel::currentSchemaVersion).
+        set (o, "type", isGateSwitchedOver() && b.type == "studioGate" ? juce::String ("gate") : b.type);
         set (o, "enabled", b.enabled);
 
         auto params = object();
@@ -543,6 +544,18 @@ std::optional<ShowModel> fromJson (const juce::String& text, juce::String& error
                     }
 
     show.prunePresets();   // a copy no block uses (a hand-edited file) isn't kept
+    // From schema 6 "gate" is the Studio Gate "X4" (the gates' switch-over); up
+    // to 5 it is today's Noise gate, which the session converts while the
+    // switch-over is on (switchOverGates).
+    if (version >= 6)
+        show.forEachPatch ([] (PatchModel& p)
+        {
+            for (auto& lane : p.lanes)
+                for (auto& b : lane.blocks)
+                    if (b.type == "gate")
+                        b.type = "studioGate";
+        });
+
     return show;
 }
 

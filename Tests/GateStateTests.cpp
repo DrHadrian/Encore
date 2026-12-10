@@ -14,6 +14,7 @@
 #include "engine/core/Chain.h"
 #include "engine/core/Realtime.h"
 #include "session/PatchBuilder.h"
+#include "model/ShowJson.h"
 
 namespace encore::test
 {
@@ -43,6 +44,24 @@ namespace
     {
         auto n = std::make_shared<int> (0);
         return [n] { return "new" + juce::String (++*n); };
+    }
+
+    /** The gates' switch-over on for a test, off again after (it ships off). */
+    struct SwitchedOver
+    {
+        SwitchedOver()  { setGateSwitchedOver (true); }
+        ~SwitchedOver() { setGateSwitchedOver (false); }
+    };
+
+    const BlockModel* findType (const ShowModel& show, const juce::String& type)
+    {
+        for (const auto& p : show.patches)
+            for (const auto& lane : p.lanes)
+                for (const auto& b : lane.blocks)
+                    if (b.type == type)
+                        return &b;
+
+        return nullptr;
     }
 
     void apply (Block& block, const BlockModel& m)
@@ -266,6 +285,135 @@ public:
                             + juce::String (1000.0 * worstAt / sampleRate, 1) + " ms");
                 expect (worst <= 1.0f, label);
             }
+        }
+
+        beginTest ("The switch-over off (as it ships): today's gate stays, the X4 saves as studioGate at schema 5, Noise gate in the menu");
+        {
+            expect (! isGateSwitchedOver(), "off until the rig test");
+            auto show = makeDefaultShow ("Old");
+            expect (findType (show, NoiseGateBlock::typeId) != nullptr, "the default rig's gate");
+            expect (! switchOverGates (show) && findType (show, NoiseGateBlock::typeId) != nullptr, "nothing converts");
+
+            show.patches[0].mainLane().blocks.push_back (model ("x", StudioGateBlock::typeId));
+            const auto text = json::toJson (show);
+            expect (text.contains ("\"studioGate\"") && text.contains ("\"schemaVersion\": 5"), "studioGate, schema 5");
+
+            juce::String error;
+            const auto back = json::fromJson (text, error);
+            expect (back && findType (*back, NoiseGateBlock::typeId) != nullptr && findType (*back, StudioGateBlock::typeId) != nullptr);
+
+            const auto menu = getMenuBlockTypes();
+            expect (std::any_of (menu.begin(), menu.end(), [] (const BlockType& t) { return t.id == NoiseGateBlock::typeId; }), "Noise gate offered");
+        }
+
+        beginTest ("The switch-over on: an old show's gate opens as an X4 with the same gain curve (within 1 dB) through the loader");
+        {
+            // An old show (written with the switch-over off): its gate at the palm-mute settings.
+            auto old = makeDefaultShow ("Old");
+            auto* gate = const_cast<BlockModel*> (findType (old, NoiseGateBlock::typeId));
+            expect (gate != nullptr);
+
+            if (gate == nullptr)
+                return;
+
+            gate->params["threshold"] = -50.0f;
+            gate->params["release"] = 40.0f;
+            const auto oldModel = *gate;
+            const auto text = json::toJson (old);
+            expect (! text.contains ("\"schemaVersion\": 6"));
+
+            const SwitchedOver on;
+            juce::String error;
+            auto opened = json::fromJson (text, error);
+            expect (opened.has_value(), error);
+
+            if (! opened)
+                return;
+
+            expect (switchOverGates (*opened), "converted where a show is adopted");
+            const auto* x4Model = findType (*opened, StudioGateBlock::typeId);
+            expect (x4Model != nullptr && findType (*opened, NoiseGateBlock::typeId) == nullptr, "no Noise gate left");
+
+            if (x4Model == nullptr)
+                return;
+
+            expectEquals (x4Model->id, oldModel.id, "the same block (id, stomp, on/off stay)");
+            NoiseGateBlock today;
+            StudioGateBlock x4;
+            apply (today, oldModel);
+            apply (x4, *x4Model);
+            const auto note = palmMute (48000);
+            const auto a = gainCurve (today, note.signal), b = gainCurve (x4, note.signal);
+            const auto settle = (int) (0.002 * sampleRate);
+            auto worst = 0.0f;
+
+            for (int i = 0; i < (int) a.size(); ++i)
+                if (! (i >= note.onset && i < note.onset + settle) && ! (a[(size_t) i] < 0.001f && b[(size_t) i] < 0.001f))
+                    worst = std::max (worst, std::abs (juce::Decibels::gainToDecibels (a[(size_t) i], -90.0f)
+                                                       - juce::Decibels::gainToDecibels (b[(size_t) i], -90.0f)));
+
+            logMessage ("old show through the loader: worst difference " + juce::String (worst, 2) + " dB");
+            expect (worst <= 1.0f);
+
+            // Saved again: the X4 as "gate", schema 6; read back as the X4, with the switch-over on or off.
+            const auto saved = json::toJson (*opened);
+            expect (saved.contains ("\"schemaVersion\": 6") && ! saved.contains ("\"studioGate\""), "gate, schema 6");
+            auto again = json::fromJson (saved, error);
+            expect (again && findType (*again, StudioGateBlock::typeId) != nullptr && findType (*again, NoiseGateBlock::typeId) == nullptr);
+            expect (again && ! switchOverGates (*again), "nothing left to convert");
+            {
+                setGateSwitchedOver (false);
+                auto off = json::fromJson (saved, error);
+                expect (off && findType (*off, StudioGateBlock::typeId) != nullptr, "schema 6 reads as the X4 in any build that opens it");
+                setGateSwitchedOver (true);
+            }
+
+            // An older Encore (schema 5 at most) refuses the file instead of playing the X4 as a Noise gate.
+            expectEquals (ShowModel::currentSchemaVersion, 6);
+        }
+
+        beginTest ("The switch-over on: a studioGate show from the rig-test build opens; new patches get an X4; Noise gate leaves the menu");
+        {
+            auto rigTest = makeDefaultShow ("Rig test");
+            rigTest.patches[0].mainLane().blocks.push_back (model ("x", StudioGateBlock::typeId));
+            rigTest.patches[0].mainLane().blocks.back().params["mode"] = (float) StudioGateBlock::Mode::ducker;
+            const auto text = json::toJson (rigTest);   // the switch-over off: studioGate, schema 5
+            expect (text.contains ("\"studioGate\"") && text.contains ("\"schemaVersion\": 5"));
+
+            const SwitchedOver on;
+            juce::String error;
+            auto opened = json::fromJson (text, error);
+            expect (opened.has_value(), error);
+
+            if (! opened)
+                return;
+
+            switchOverGates (*opened);
+            int x4s = 0;
+
+            for (const auto& b : opened->patches[0].mainLane().blocks)
+                if (b.type == StudioGateBlock::typeId)
+                {
+                    ++x4s;
+
+                    if (b.id == "x")
+                        expectEquals (b.params.at ("mode"), (float) StudioGateBlock::Mode::ducker, "its values kept");
+                }
+
+            expectEquals (x4s, 2, "the rig-test X4 and the converted gate");
+
+            auto patch = makeDefaultPatch ("New");
+            expect (switchOverGates (patch), "a new patch's gate");
+            bool hasX4 = false;
+
+            for (const auto& b : patch.mainLane().blocks)
+                hasX4 = hasX4 || b.type == StudioGateBlock::typeId;
+
+            expect (hasX4, "the default rig with an X4");
+
+            const auto menu = getMenuBlockTypes();
+            expect (std::none_of (menu.begin(), menu.end(), [] (const BlockType& t) { return t.id == NoiseGateBlock::typeId; }), "Noise gate gone");
+            expectEquals (presetTypeOf ("gate"), juce::String ("studioGate"), "user presets follow (one folder before and after)");
         }
 
         beginTest ("The display feed: frames in order while it's on, none while it's off, no allocation");

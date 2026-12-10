@@ -131,7 +131,7 @@ public:
                     expect (! isNewModuleBlockType (t.id), t.id);
 
             expect (! isNewModuleBlockType ("noSuchType"));
-            expectEquals (ShowModel::currentSchemaVersion, 5);
+            expectEquals (ShowModel::currentSchemaVersion, 6);   // 6: the X4 saved as "gate" after the switch-over (U2 step 12)
         }
 
         beginTest ("Without a new module a show keeps the version it needs today");

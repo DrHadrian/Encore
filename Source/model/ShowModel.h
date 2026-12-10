@@ -229,6 +229,15 @@ bool isNewModuleBlockType (const juce::String& blockType);
     switch-over (U2 step 11, GATE-PLAN 11): one folder and one table before and
     after, so a preset saved in the rig-test build is still there. ("gate" is
     today's Noise gate, which has no presets, so the mapping never meets it.) */
+/** The gates' switch-over (U2 step 12, BUILD-PLAN-MODULES §1.6, GATE-PLAN 11):
+    while on, today's Noise gate ("gate") becomes a Studio Gate "X4" wherever a
+    show or patch is made or opened (convertOldGate), leaves the Add block menu,
+    and an X4 is saved under "gate" (schema 6). In memory the X4 keeps its type
+    id "studioGate". Off until Adrian's rig test of the gates has passed; tests
+    turn it on to check both ways. Message thread. */
+bool isGateSwitchedOver() noexcept;
+void setGateSwitchedOver (bool on) noexcept;
+
 juce::String presetTypeOf (const juce::String& blockType);
 
 struct ShowModel
@@ -238,8 +247,11 @@ struct ShowModel
     // 5: blocks of a new native module (an FX Unit an older Encore doesn't
     // know and would skip: BlockType::newModule, decision 0062). A show is
     // saved with the oldest version that can hold it, so older Encore
-    // versions keep opening shows that don't need more.
-    static constexpr int currentSchemaVersion = 5;
+    // versions keep opening shows that don't need more. 6: after the gates'
+    // switch-over (U2 step 12), "gate" in the file is the Studio Gate "X4"; up
+    // to 5 it is today's Noise gate (an older Encore would play an X4 saved as
+    // "gate" as a default Noise gate, so it must refuse the file: Adrian, 10 Dec).
+    static constexpr int currentSchemaVersion = 6;
 
     juce::String id;
     juce::String name;
@@ -284,10 +296,13 @@ struct ShowModel
         module (isNewModuleBlockType). */
     bool usesNewModules() const;
 
+    /** After the switch-over, an X4 is saved as "gate" (schema 6). */
+    bool usesStudioGateAsGate() const;
+
     /** The schema version this show needs: the oldest that can hold it. */
     int requiredSchemaVersion() const
     {
-        return usesNewModules() ? 5 : usesAmps() ? 4 : usesRouting() ? 3 : usesPlugins() ? 2 : 1;
+        return usesStudioGateAsGate() ? 6 : usesNewModules() ? 5 : usesAmps() ? 4 : usesRouting() ? 3 : usesPlugins() ? 2 : 1;
     }
 
     /** Every input and output name the show's patches use (in order, once each,

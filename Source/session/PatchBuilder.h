@@ -114,6 +114,13 @@ bool addGatePair (PatchModel& patch, const std::function<juce::String()>& newId)
     nothing calls it yet. A block of any other type comes back unchanged. */
 BlockModel convertOldGate (const BlockModel& gate);
 
+/** The switch-over (U2 step 12): while isGateSwitchedOver(), every Noise gate in
+    the show (every patch, both lanes) becomes an X4 through convertOldGate.
+    Called when a show is made or opened and when a patch is added. Nothing
+    changes while it is off. True if a block changed. Message thread. */
+bool switchOverGates (ShowModel& show);
+bool switchOverGates (PatchModel& patch);
+
 //== A / B (B3, MODULES-PLAN §3.1; every FX Unit) ==============================
 /** Switches which set plays. The first switch makes B a copy of A. Only
     parameter values move. False (nothing changes) for a block that isn't an
