@@ -4,6 +4,9 @@
 #include "session/ShowSession.h"
 
 #include "engine/blocks/NamAmpBlock.h"
+#include "engine/blocks/PedalGateBlock.h"
+#include "engine/blocks/StudioGateBlock.h"
+#include "session/BlockNames.h"
 #include "session/PatchBuilder.h"
 #include "session/PluginCatalog.h"
 #include "engine/blocks/PluginBlock.h"
@@ -891,6 +894,130 @@ bool ShowSession::addGatePair()
     changed (true);
     rebuildPatch (activePatchId);
     return true;
+}
+
+namespace
+{
+    bool isGateType (const juce::String& type)
+    {
+        return type == PedalGateBlock::typeId || type == StudioGateBlock::typeId;
+    }
+
+    int indexOfBlockId (const PatchModel& patch, const juce::String& id)
+    {
+        for (int i = 0; i < patch.numBlocks(); ++i)
+            if (const auto* b = patch.blockAt (i); b != nullptr && b->id == id)
+                return i;
+
+        return -1;
+    }
+}
+
+bool ShowSession::linkGate (int blockIndex, const juce::String& leaderId)
+{
+    captureAll();
+    auto* patch = findPatchForKey (activePatchId);
+    auto* block = patch != nullptr ? patch->blockAt (blockIndex) : nullptr;
+
+    if (block == nullptr || ! isGateType (block->type))
+        return false;
+
+    if (leaderId.isEmpty())
+    {
+        if (block->refs.erase ("linkTo") == 0)
+            return false;
+    }
+    else
+    {
+        // Only an earlier gate leads (decision 10): the menu lists no other.
+        const auto leader = indexOfBlockId (*patch, leaderId);
+        const auto* leaderBlock = leader >= 0 ? patch->blockAt (leader) : nullptr;
+
+        if (leaderBlock == nullptr || ! isGateType (leaderBlock->type) || ! blockNames::isEarlier (*patch, leader, blockIndex))
+            return false;
+
+        if (const auto it = block->refs.find ("linkTo"); it != block->refs.end() && it->second == leaderId)
+            return false;
+
+        block->refs["linkTo"] = leaderId;
+    }
+
+    changed (true);
+    rebuildPatch (activePatchId);
+    return true;
+}
+
+bool ShowSession::setGateKey (int blockIndex, int key, const juce::String& ref)
+{
+    captureAll();
+    auto* patch = findPatchForKey (activePatchId);
+    auto* block = patch != nullptr ? patch->blockAt (blockIndex) : nullptr;
+
+    if (block == nullptr || block->type != StudioGateBlock::typeId || ! juce::isPositiveAndBelow (key, 4))
+        return false;
+
+    const auto kind = (StudioGateBlock::Key) key;
+
+    if (kind == StudioGateBlock::Key::block)
+    {
+        const auto at = indexOfBlockId (*patch, ref);
+
+        if (at < 0 || ! blockNames::isEarlier (*patch, at, blockIndex))
+            return false;
+    }
+
+    if (kind == StudioGateBlock::Key::audioInput && ref.isEmpty())
+        return false;
+
+    block->params["key"] = (float) key;
+    block->refs.erase ("keyInput");
+    block->refs.erase ("keyBlock");
+
+    if (kind == StudioGateBlock::Key::audioInput)
+        block->refs["keyInput"] = ref;   // the show's name for it, never the device's (correction 5)
+    else if (kind == StudioGateBlock::Key::block)
+        block->refs["keyBlock"] = ref;
+
+    changed (true);
+    rebuildPatch (activePatchId);
+    return true;
+}
+
+juce::String ShowSession::getBlockRef (int blockIndex, const juce::String& key) const
+{
+    const auto* patch = findPatchForKey (activePatchId);
+    const auto* block = patch != nullptr ? patch->blockAt (blockIndex) : nullptr;
+
+    if (block == nullptr)
+        return {};
+
+    const auto it = block->refs.find (key);
+    return it != block->refs.end() ? it->second : juce::String();
+}
+
+juce::StringArray ShowSession::earlierGates (int blockIndex) const
+{
+    juce::StringArray ids;
+
+    if (const auto* patch = findPatchForKey (activePatchId))
+        for (const auto i : blockNames::chainOrder (*patch))
+            if (const auto* b = patch->blockAt (i); b != nullptr && isGateType (b->type) && blockNames::isEarlier (*patch, i, blockIndex))
+                ids.add (b->id);
+
+    return ids;
+}
+
+juce::StringArray ShowSession::earlierBlocks (int blockIndex) const
+{
+    juce::StringArray ids;
+
+    if (const auto* patch = findPatchForKey (activePatchId))
+        for (const auto i : blockNames::chainOrder (*patch))
+            if (const auto* b = patch->blockAt (i); b != nullptr && b->type != mergeBlockType && b->type != splitBlockType
+                                                    && blockNames::isEarlier (*patch, i, blockIndex))
+                ids.add (b->id);
+
+    return ids;
 }
 
 int ShowSession::addEqBand (int blockIndex, const StudioEqBlock::BandSettings& band, juce::String& error)

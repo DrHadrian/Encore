@@ -167,6 +167,60 @@ public:
             expectEquals (session.getPatch (session.getActivePatchId())->mainLane().blocks.size(), before);
         }
 
+        beginTest ("Link and unlink in one edit each; only an earlier gate leads (U2 step 8)");
+        {
+            auto show = makeDefaultShow ("Linking");   // Amp -> Cab -> Gate -> EQ
+            auto& blocks = show.patches[0].mainLane().blocks;
+            blocks.insert (blocks.begin(), gateModel ("s2", PedalGateBlock::typeId));
+            blocks.push_back (gateModel ("x4", StudioGateBlock::typeId));
+
+            ShowSession session (engine);
+            expect (session.openShow (writeShow (temp.getChildFile ("Linking.encore"), show)).wasOk());
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+            const auto x4At = session.getPatch (session.getActivePatchId())->numBlocks() - 1;
+
+            expect (session.earlierGates (x4At).contains ("s2"), "the S2 before it");
+            expect (session.earlierGates (0).isEmpty(), "nothing before the first block");
+            expect (! session.linkGate (0, "x4"), "a later gate can't lead");
+            expect (! session.linkGate (x4At, "nothing"), "no such block");
+            expect (session.linkGate (x4At, "s2"));
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+            playOneBlock (engine);
+            expectEquals (session.getBlockRef (x4At, "linkTo"), juce::String ("s2"));
+
+            if (auto* chain = engine.getChain())
+            {
+                auto* follower = dynamic_cast<GateBlock*> (chain->getBlocks()[(size_t) chain->indexOfModelId ("x4")].get());
+                expect (follower != nullptr && follower->getLinkState() == GateBlock::LinkState::following, "it follows after the rebuild");
+            }
+
+            expect (! session.linkGate (x4At, "s2"), "already linked: no edit");
+            expect (session.linkGate (x4At, {}), "unlink");
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+            expect (session.getBlockRef (x4At, "linkTo").isEmpty());
+            expect (! session.linkGate (x4At, {}), "nothing to unlink");
+
+            beginTest ("The X4's key: Input, Guitar, an audio input by the show's name, an earlier block (U2 step 8)");
+            expect (session.earlierBlocks (x4At).contains ("s2") && ! session.earlierBlocks (x4At).contains ("x4"));
+            expect (session.setGateKey (x4At, (int) StudioGateBlock::Key::audioInput, "Input 2"));
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+            expectEquals (session.getBlockRef (x4At, "keyInput"), juce::String ("Input 2"));
+            expect (session.setGateKey (x4At, (int) StudioGateBlock::Key::block, "s2"));
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+            expect (session.getBlockRef (x4At, "keyInput").isEmpty() && session.getBlockRef (x4At, "keyBlock") == "s2", "one ref at a time");
+            expect (! session.setGateKey (0, (int) StudioGateBlock::Key::guitar), "not a Studio Gate");
+            expect (! session.setGateKey (x4At, (int) StudioGateBlock::Key::block, "x4"), "not earlier: refused");
+            expect (! session.setGateKey (x4At, (int) StudioGateBlock::Key::audioInput, {}), "an input needs its name");
+            expect (session.setGateKey (x4At, (int) StudioGateBlock::Key::guitar));
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+            playOneBlock (engine);
+            expect (session.getBlockRef (x4At, "keyBlock").isEmpty());
+
+            if (auto* chain = engine.getChain())
+                if (auto* x4 = chain->getBlocks()[(size_t) chain->indexOfModelId ("x4")].get())
+                    expectEquals (juce::roundToInt (x4->findParameter ("key")->getValue()), (int) StudioGateBlock::Key::guitar, "the playing block's key");
+        }
+
         temp.deleteRecursively();
     }
 };

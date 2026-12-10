@@ -116,6 +116,25 @@ public:
         amp, in one edit. False, and nothing changes, if the patch has no amp. */
     bool addGatePair();
 
+    /** The gates' references (U2; GATE-PLAN §4, decisions 8-10 and 40), one
+        edit each, the patch rebuilt (gapless):
+        - linkGate: follow an earlier gate's detector and Threshold ("linkTo";
+          "" unlinks). Only a Pedal or Studio Gate before this one can lead.
+        - setGateKey: what a Studio Gate listens to: Input, Guitar, an audio
+          input by the show's name ("keyInput") or an earlier block by its id
+          ("keyBlock"). A block that isn't earlier is refused.
+        False, and nothing changes, when the edit can't be made. */
+    bool linkGate (int blockIndex, const juce::String& leaderId);
+    bool setGateKey (int blockIndex, int key, const juce::String& ref = {});
+
+    /** A block's reference ("linkTo", "keyInput", "keyBlock"; "" = none). */
+    juce::String getBlockRef (int blockIndex, const juce::String& key) const;
+
+    /** The ids of the blocks before this one that may lead it (gates) or key
+        it (any block), in chain order. */
+    juce::StringArray earlierGates (int blockIndex) const;
+    juce::StringArray earlierBlocks (int blockIndex) const;
+
     /** A Studio EQ's bands (B3, EQ-PLAN §2.8), one edit each, heard at once
         (no rebuild unless an expression assignment goes). Adding takes the
         lowest free slot: returns it (0-based), or -1 and the reason ("All 24
