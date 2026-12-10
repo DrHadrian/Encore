@@ -1538,7 +1538,7 @@ void BlockPanel::layOutFxHeader (juce::Rectangle<int> header)
     // The CPU text's room is steady, so the buttons don't move as the figure
     // changes: the board's 49 for "0.6% CPU", more only for a wider text (right-aligned).
     const auto cpuTextW = shownCpu.isEmpty() ? 0.0f : textWidth (font (type::paneHeaderNote), shownCpu);
-    const auto cpuW = shownCpu.isEmpty() ? 0 : cpuTextW <= (float) fxCpuSlotW + 1.5f ? fxCpuSlotW : juce::roundToInt (cpuTextW);
+    const auto cpuW = shownCpu.isEmpty() ? 0 : cpuTextW <= (float) fxCpuSlotW + 1.5f ? fxCpuSlotW : (int) std::ceil (cpuTextW);
 
     cpuArea = header.removeFromRight (cpuW).withY (header.getY()).withHeight (header.getHeight());
     separatorXPos = -1;
