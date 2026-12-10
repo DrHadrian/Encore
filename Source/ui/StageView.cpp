@@ -7,6 +7,7 @@
 #include <optional>
 
 #include "engine/blocks/PedalEqBlock.h"
+#include "engine/blocks/GateBlock.h"
 #include "ui/ChainStrip.h"
 #include "ui/PedalEqCurveData.h"
 #include "ui/theme/EncoreFxTheme.h"
@@ -35,6 +36,15 @@ namespace
 
         /** The height the footswitch is centred in (the board's 36 under a mini curve). */
         constexpr int footRoom (bool mini) { return mini ? 36 : size::stompFootH; }
+    }
+
+    /** A gate alone on its stomp (fx-gate-stomps, GateParts): the tile as tall as the G7's, an
+        OPEN line under ON (an 8 px LED, amber and lit while the gate is open, and the word). */
+    namespace gateStomp
+    {
+        constexpr int tileH = 172, openTop = 66, openH = 14, labelTop = 85, footTop = 116, foot = 42, led = 8, ledGap = 5;   // the foot round (42)
+        constexpr juce::uint32 openInk = 0xffFFC46B, closedInk = 0xff6E6E75, ledOpen = 0xffFFB340, ledClosed = 0xff3A3022;
+        constexpr theme::type::Style openStyle { 11.0f, theme::type::Weight::bold, 0.08f, true };
     }
 }
 
@@ -337,6 +347,19 @@ public:
 
             if (! stomp.curve.empty())
                 paintMiniCurve (g, stomp);
+
+            if (! stomp.led.isEmpty())
+            {
+                if (stomp.open)
+                {
+                    juce::Path dot;
+                    dot.addEllipse (stomp.led);
+                    juce::DropShadow (juce::Colour (gateStomp::ledOpen), juce::roundToInt (6.0f * stomp.scale), {}).drawForPath (g, dot);
+                }
+
+                g.setColour (juce::Colour (stomp.open ? gateStomp::ledOpen : gateStomp::ledClosed));
+                g.fillEllipse (stomp.led);
+            }
         }
 
         for (auto& row : rowFills)
@@ -472,6 +495,7 @@ private:
         int permille2 = 0;         // outputs: the right channel
         juce::String sub;          // outputs: "1/2"
         std::vector<float> curve;  // stomps: a G7's own response (its mini curve), else empty
+        int gate = 0;              // stomps: a gate alone on it: 1 closed, 2 open (its OPEN line); else 0
         bool operator== (const Tile&) const = default;
     };
 
@@ -579,6 +603,7 @@ private:
                         tile.number = n;
 
                         const PedalEqBlock* g7 = nullptr;
+                        const GateBlock* gate = nullptr;
                         int blocksOnIt = 0;
 
                         for (auto& block : chain->getBlocks())
@@ -593,12 +618,17 @@ private:
 
                             tile.on = tile.on || block->isEnabled();
                             g7 = dynamic_cast<const PedalEqBlock*> (block.get());
+                            gate = dynamic_cast<const GateBlock*> (block.get());
                             ++blocksOnIt;
                         }
 
                         // A G7 alone on its stomp: the widget with its mini curve (fx-g7-stomp-on).
                         if (g7 != nullptr && blocksOnIt == 1)
                             tile.curve = pedalEqCurve::response (*g7, g7Stomp::curvePoints);
+
+                        // A gate alone on its stomp: OPEN, live (isOpen(), lock-free; fx-gate-stomps).
+                        if (gate != nullptr && blocksOnIt == 1)
+                            tile.gate = tile.on && gate->isOpen() ? 2 : 1;
 
                         if (tile.info.name.isNotEmpty())
                         {
@@ -1235,8 +1265,8 @@ private:
         auto tallest = (float) size::stompTileH;
 
         for (const auto& t : content.tiles)
-            if (! t.curve.empty())
-                tallest = (float) g7Stomp::tileH;
+            if (! t.curve.empty() || t.gate != 0)
+                tallest = (float) juce::jmax (g7Stomp::tileH, gateStomp::tileH);
 
         auto p = k;
         p = juce::jmin (p, (bottom - tagBottom() - gapX * 0.25f) / tallest);
@@ -1248,21 +1278,39 @@ private:
         {
             const auto& tile = content.tiles[(size_t) i];
             const auto mini = ! tile.curve.empty();
-            const auto h = (float) (mini ? g7Stomp::tileH : size::stompTileH) * p;
+            const auto gate = tile.gate != 0;
+            const auto h = (float) (mini ? g7Stomp::tileH : gate ? gateStomp::tileH : size::stompTileH) * p;
             const juce::Rectangle<float> r (left + (float) i * (w + gapX), bottom - h, w, h);
             StompTile st;
             st.tile = r;
             st.on = tile.on;
             st.scale = p;
-            const auto footTop = mini ? g7Stomp::footTop : size::stompFootTop;
-            st.foot = juce::Rectangle<float> ((float) size::stompFootW * p, (float) size::stompFootH * p)
-                          .withCentre ({ r.getCentreX(), r.getY() + ((float) footTop + (float) g7Stomp::footRoom (mini) * 0.5f) * p });
+            const auto footTop = mini ? g7Stomp::footTop : gate ? gateStomp::footTop : size::stompFootTop;
+            const auto footH = gate ? gateStomp::foot : size::stompFootH;
+            const auto room = gate ? gateStomp::foot : g7Stomp::footRoom (mini);
+            st.foot = juce::Rectangle<float> ((float) size::stompFootW * p, (float) footH * p)
+                          .withCentre ({ r.getCentreX(), r.getY() + ((float) footTop + (float) room * 0.5f) * p });
 
             if (mini)
             {
                 st.well = juce::Rectangle<float> ((float) fx::size::miniCurveW * p, (float) g7Stomp::wellH * p)
                               .withPosition (r.getCentreX() - (float) fx::size::miniCurveW * p * 0.5f, r.getY() + (float) g7Stomp::wellTop * p);
                 st.curve = tile.curve;
+            }
+
+            if (gate)
+            {
+                // OPEN: the LED and the word, centred together.
+                const auto openFont = fontFor (gateStomp::openStyle, pxOf (gateStomp::openStyle, p));
+                const auto word = theme::paint::caps (gateStomp::openStyle, "OPEN");
+                const auto wordW = textWidth (openFont, word);
+                const auto ledD = (float) gateStomp::led * p, gapW = (float) gateStomp::ledGap * p;
+                const auto x0 = r.getCentreX() - (ledD + gapW + wordW) * 0.5f;
+                const auto y = r.getY() + (float) gateStomp::openTop * p;
+                st.led = juce::Rectangle<float> (x0, y + ((float) gateStomp::openH * p - ledD) * 0.5f, ledD, ledD);
+                st.open = tile.gate == 2;
+                addRun (word, openFont, st.open ? gateStomp::openInk : gateStomp::closedInk, x0 + ledD + gapW + wordW * 0.5f,
+                        baselineIn (openFont, y, (float) gateStomp::openH * p), juce::Justification::horizontallyCentred);
             }
 
             stompTiles.push_back (st);
@@ -1279,7 +1327,8 @@ private:
             };
             line (name, nameFont, colour::textTertiary, size::stompNameTop);
             line (tile.on ? "ON" : "OFF", stateFont, tile.on ? colour::textStrong : colour::textDim, size::stompStateTop);
-            line ("Stomp " + juce::String (tile.number), labelFont, colour::textTertiary, mini ? g7Stomp::labelTop : size::stompLabelTop);
+            line ("Stomp " + juce::String (tile.number), labelFont, colour::textTertiary,
+                  mini ? g7Stomp::labelTop : gate ? gateStomp::labelTop : size::stompLabelTop);
             hits.push_back ({ r, tile.number });
         }
     }
@@ -1562,7 +1611,8 @@ private:
     struct StompTile
     {
         juce::Rectangle<float> tile, foot, well;   // well: a G7's mini curve (else empty)
-        bool on = false;
+        juce::Rectangle<float> led;                // a gate's OPEN LED (else empty)
+        bool on = false, open = false;
         float scale = 1.0f;
         std::vector<float> curve;
     };

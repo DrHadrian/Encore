@@ -8,6 +8,7 @@
 #include "GateBoardSim.h"
 #include "UiSnapshot.h"
 
+#include "engine/blocks/NamAmpBlock.h"
 #include "engine/blocks/PedalGateBlock.h"
 #include "engine/blocks/StudioGateBlock.h"
 #include "session/PresetLibrary.h"
@@ -20,11 +21,13 @@
 #include "ui/PedalGateStage.h"
 #include "ui/StudioGateRack.h"
 #include "ui/StudioGateStage.h"
+#include "ui/StageView.h"
 #include "ui/theme/EncoreFxTheme.h"
 #include "ui/theme/FocusRings.h"
 #include "ui/kit/ClickFocus.h"
 
 #include <map>
+#include <optional>
 
 namespace encore::test
 {
@@ -60,6 +63,19 @@ public:
     static void playOneBlock (AudioEngine& engine)
     {
         std::vector<float> in ((size_t) blockSize, 0.0f), outL ((size_t) blockSize), outR ((size_t) blockSize);
+        const float* inputs[] = { in.data() };
+        float* outputs[] = { outL.data(), outR.data() };
+        engine.audioDeviceIOCallbackWithContext (inputs, 1, outputs, 2, blockSize, {});
+    }
+
+    /** A block of a loud 220 Hz tone at the input (-6 dBFS): an open gate. */
+    static void playLoudBlock (AudioEngine& engine, int& phase)
+    {
+        std::vector<float> in ((size_t) blockSize), outL ((size_t) blockSize), outR ((size_t) blockSize);
+
+        for (auto& v : in)
+            v = 0.5f * std::sin (juce::MathConstants<float>::twoPi * 220.0f * (float) phase++ / 48000.0f);
+
         const float* inputs[] = { in.data() };
         float* outputs[] = { outL.data(), outR.data() };
         engine.audioDeviceIOCallbackWithContext (inputs, 1, outputs, 2, blockSize, {});
@@ -857,6 +873,205 @@ public:
                     playOneBlock (engine);
 
                 expect (! strip.linkMarkFor (6).amber, "blue again");
+            }
+
+            window.removeChildComponent (&strip);
+        }
+
+        beginTest ("The Stage stomps: PEDAL GATE open and closed, STUDIO GATE off, OPEN live (fx-gate-stomps)");
+        {
+            auto* leader = dynamic_cast<GateBlock*> (engine.getChain()->getBlocks()[4].get());
+            auto* x4 = engine.getChain()->getBlocks()[5].get();
+            session.setBlockStomp (4, 1);
+            session.setBlockStomp (6, 2);
+            session.setBlockStomp (5, 3);
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+            x4->setEnabled (false);
+
+            const auto id = session.addLayout ("Gates", {});
+            StageWidget stomps;
+            stomps.type = StageWidgetType::stomps;
+            stomps.x = 0;
+            stomps.y = 4;
+            stomps.width = 12;
+            stomps.height = 8;
+            session.setLayoutWidgets (id, { stomps });
+            session.setDefaultLayout (id);
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+
+            StageView view (engine, session);
+            view.setBounds (0, 0, theme::size::referenceWidth, theme::size::referenceHeight);
+
+            // The stomp tiles' left edges: the first row with runs of a tile's top border 80 px or longer
+            // (on: #FF3B30, off: #3A3A3F), between the corners' curves.
+            const auto tilesIn = [] (const juce::Image& drawn)
+            {
+                const auto isEdge = [] (juce::Colour c)
+                {
+                    const auto red = c.getRed() > 200 && c.getGreen() < 100 && c.getBlue() < 90;
+                    const auto grey = std::abs (c.getRed() - 58) <= 2 && std::abs (c.getGreen() - 58) <= 2 && std::abs (c.getBlue() - 63) <= 2;
+                    return red || grey;
+                };
+                std::vector<juce::Rectangle<int>> tiles;
+
+                for (int y = 250; y < drawn.getHeight() && tiles.empty(); ++y)
+                    for (int x = 0; x < 760; ++x)
+                    {
+                        int run = 0;
+
+                        while (x + run < 760 && isEdge (drawn.getPixelAt (x + run, y)))
+                            ++run;
+
+                        if (run >= 80)
+                            tiles.push_back ({ x - (112 - run) / 2, y, 112, 172 });
+
+                        x += run;
+                    }
+
+                return tiles;
+            };
+
+            const auto shot = [&]
+            {
+                for (int i = 0; i < 3; ++i)
+                    view.update ({});
+
+                return view.createComponentSnapshot (view.getLocalBounds(), false, 1.0f);
+            };
+
+            const auto target = gateTarget ("fx-gate-stomps");
+            const auto compare = [&] (const juce::Image& drawn, juce::Rectangle<int> tile, int index, const juce::String& what)
+            {
+                const auto crop = drawn.getClippedImage (tile);
+                writeSnapshot (crop, "fx-gate-stomps-" + juce::String (index + 1));
+
+                if (target.isValid())
+                {
+                    // The board's tiles at 15, 145, 275 (13 down); inside the tile (the stage's backdrop differs).
+                    // The name and ON are the shared stomp tile's (stompNameTop, stompStateTop), which sit 2-4 px
+                    // lower than the FX boards draw them (the G7's board too): the whole tile within 10, and
+                    // what U2 adds (the OPEN line, Stomp n, the round foot: 62 down) within 8.
+                    const auto best = [&] (juce::Rectangle<int> part)
+                    {
+                        auto mean = 1.0e9;
+
+                        for (int dy = -1; dy <= 1; ++dy)
+                            for (int dx = -1; dx <= 1; ++dx)
+                                mean = std::min (mean, meanDiffAt (target, part.translated (15 + 130 * index + dx, 13 + dy),
+                                                                   crop.getClippedImage (part)));
+
+                        return mean;
+                    };
+                    const auto whole = best ({ 0, 0, 112, 172 }), added = best ({ 0, 62, 112, 110 });
+                    logMessage ("fx-gate-stomps " + what + ": mean difference " + juce::String (whole, 2) + ", from the OPEN line down "
+                                + juce::String (added, 2));
+                    expectLessThan (whole, 10.0, what);
+                    expectLessThan (added, 8.0, what + ": the OPEN line, Stomp n and the foot");
+                }
+            };
+
+            // Loud: both S2s open (the follower shares the leader's detector).
+            int phase = 0;
+
+            for (int i = 0; i < 60; ++i)
+                playLoudBlock (engine, phase);
+
+            expect (leader != nullptr && leader->isOpen(), "the tone opens the gate");
+            const auto open = shot();
+            const auto tiles = tilesIn (open);
+            expectEquals ((int) tiles.size(), 3, "three stomp tiles");
+
+            if (tiles.size() == 3)
+            {
+                expectEquals (tiles[0].getHeight(), 172);
+                compare (open, tiles[0], 0, "Stomp 1, open");
+
+                // The LED lit: amber in the OPEN line (66 down, 8 px), left of the word.
+                bool lit = false;
+
+                for (int x = tiles[0].getX() + 20; x < tiles[0].getCentreX(); ++x)
+                    lit = lit || open.getPixelAt (x, tiles[0].getY() + 73).getRed() > 240 && open.getPixelAt (x, tiles[0].getY() + 73).getGreen() > 160;
+
+                expect (lit, "the OPEN LED lit");
+
+                // Silence: closed, live (no rebuild of the stage).
+                for (int i = 0; i < 200 && leader->isOpen(); ++i)
+                    playOneBlock (engine);
+
+                expect (! leader->isOpen(), "silence closes the gate");
+                const auto closed = shot();
+                compare (closed, tiles[1], 1, "Stomp 2, closed");
+                compare (closed, tiles[2], 2, "Stomp 3, off");
+            }
+
+            x4->setEnabled (true);
+            session.setBlockStomp (4, 0);
+            session.setBlockStomp (6, 0);
+            session.setBlockStomp (5, 0);
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+        }
+
+        beginTest ("The Add block menu's Gate pair: enabled with an amp, one pick adds the linked pair (fx-gate-pair)");
+        {
+            ChainStrip strip (session);
+            window.addAndMakeVisible (strip);
+            strip.setBounds (266, 89, 1000, 139);
+            strip.setChain (engine.getChain());
+            strip.refresh();
+
+            const auto findPair = [] (const juce::PopupMenu& menu)
+            {
+                std::optional<juce::PopupMenu::Item> found;
+
+                for (juce::PopupMenu::MenuItemIterator it (menu, true); it.next();)
+                    if (it.getItem().text == ChainStrip::gatePairText())
+                        found = it.getItem();
+
+                return found;
+            };
+
+            // Hidden until the rig test: the menu as it will be once the gates are offered.
+            expect (! findPair (strip.blockTypeMenu (0)).has_value(), "hidden today: no Gate pair in the app's menu");
+            strip.menuBlockTypes = [] { return getBlockTypes(); };
+
+            const auto before = engine.getChain()->getBlocks().size();
+            const auto pair = findPair (strip.blockTypeMenu (0));
+            expect (pair.has_value() && pair->isEnabled, "the default patch has an amp: Gate pair enabled");
+
+            if (pair.has_value() && pair->action != nullptr)
+            {
+                pair->action();
+                pumpUntil (engine, [&] { return ! session.isBuilding() && engine.getChain()->getBlocks().size() == before + 2; });
+                expectEquals ((int) engine.getChain()->getBlocks().size(), (int) before + 2, "one pick: both gates");
+                strip.setChain (engine.getChain());
+                strip.refresh();
+
+                // The pair goes around the amp: an S2 right before it, one right after it, one link group,
+                // blue. Groups count in chain order, so the pair (first in the chain) is LINK 1 now and the
+                // S2s linked before are LINK 2.
+                const auto& blocks = engine.getChain()->getBlocks();
+                int amp = -1;
+
+                for (int i = 0; i < (int) blocks.size() && amp < 0; ++i)
+                    if (blocks[(size_t) i]->getTypeId() == NamAmpBlock::typeId)
+                        amp = i;
+
+                expect (amp >= 1 && amp + 1 < (int) blocks.size(), "the amp between the pair");
+
+                if (amp >= 1 && amp + 1 < (int) blocks.size())
+                {
+                    expect (blocks[(size_t) amp - 1]->getTypeId() == PedalGateBlock::typeId
+                            && blocks[(size_t) amp + 1]->getTypeId() == PedalGateBlock::typeId, "a Pedal Gate on each side of the amp");
+                    const auto first = strip.linkMarkFor (amp - 1), second = strip.linkMarkFor (amp + 1);
+                    expect (first.number == "1" && second.number == "1" && ! first.amber && ! second.amber, "LINK 1, blue");
+
+                    int otherGroup = 0;
+
+                    for (int i = amp + 2; i < (int) blocks.size(); ++i)
+                        otherGroup += strip.linkMarkFor (i).number == "2" ? 1 : 0;
+
+                    expectEquals (otherGroup, 2, "the S2s linked before: LINK 2");
+                }
             }
 
             window.removeChildComponent (&strip);
