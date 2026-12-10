@@ -8,12 +8,15 @@
 #include "engine/blocks/CabIrBlock.h"
 #include "engine/blocks/NamAmpBlock.h"
 #include "engine/blocks/PedalEqBlock.h"
+#include "engine/blocks/PedalGateBlock.h"
 #include "engine/blocks/SplitBlocks.h"
 #include "session/PresetLibrary.h"
 #include "session/ShowSession.h"
 #include "ui/ChainStrip.h"
 #include "ui/FxPresets.h"
 #include "ui/PedalEqStage.h"
+#include "ui/PedalGateStage.h"
+#include "session/BlockNames.h"
 #include "ui/kit/AmpTemplates.h"
 #include "ui/kit/Chip.h"
 #include "ui/theme/EncoreFonts.h"
@@ -561,12 +564,13 @@ BlockPanel::BlockPanel (Block& blockToEdit) : block (blockToEdit)
     const auto* plugin = dynamic_cast<const PluginBlock*> (&block);
     auto shown = 0;
 
-    // The G7 draws its own controls (its face and curve): no knobs.
+    // The G7 and the S2 draw their own controls (their faces, curve and display): no knobs.
     auto* g7 = dynamic_cast<PedalEqBlock*> (&block);
+    auto* s2 = dynamic_cast<PedalGateBlock*> (&block);
 
     for (auto& p : block.getParameters())
     {
-        if (g7 != nullptr)
+        if (g7 != nullptr || s2 != nullptr)
             break;
 
         if (plugin != nullptr && shown++ >= size::pluginPanelKnobs)
@@ -681,6 +685,24 @@ BlockPanel::BlockPanel (Block& blockToEdit) : block (blockToEdit)
         };
         pedalEq->onPowerToggled = [this] { updateHeader(); };
         addAndMakeVisible (*pedalEq);
+    }
+
+    // The S2: its display and pedal in place of the gear (fx-gates-README §4).
+    if (s2 != nullptr)
+    {
+        gear->setVisible (false);
+        pedalGate = std::make_unique<PedalGateStage> (*s2);
+        pedalGate->getExpressionPedal = [this] (const juce::String& id) { return getExpressionPedal != nullptr ? getExpressionPedal (id) : 0; };
+        pedalGate->onExpressionMenu = [this] (const juce::String& id, juce::Component& target) { showExpressionMenu (id, target); };
+        pedalGate->onEdited = [this]
+        {
+            updateFxHeader();
+
+            if (onEdited != nullptr)
+                onEdited();
+        };
+        pedalGate->onPowerToggled = [this] { updateHeader(); };
+        addAndMakeVisible (*pedalGate);
     }
 
     refresh();
@@ -1049,6 +1071,9 @@ void BlockPanel::refresh()
     if (pedalEq != nullptr)
         pedalEq->refresh();
 
+    if (pedalGate != nullptr)
+        pedalGate->refresh();
+
     if (fx != nullptr)
         updateFxHeader();
 
@@ -1183,6 +1208,9 @@ void BlockPanel::resized()
 
     if (pedalEq != nullptr)
         pedalEq->setBounds (getContentBounds());
+
+    if (pedalGate != nullptr)
+        pedalGate->setBounds (getContentBounds());
 }
 
 void BlockPanel::layOutGear()
@@ -1278,10 +1306,11 @@ void BlockPanel::setFxUnit (ShowSession& session, int blockIndex, PresetLibrary&
         b->addMouseListener (this, false);
     }
 
-    curveButton.setButtonText ("Curve");
+    // The view toggle: the G7's Curve, the S2's Display (per computer, not an undo step).
+    curveButton.setButtonText (pedalGate != nullptr ? "Display" : "Curve");
     curveButton.setClickingTogglesState (true);
-    curveButton.setTooltip ("Show the response curve");
-    curveButton.setVisible (pedalEq != nullptr);
+    curveButton.setTooltip (pedalGate != nullptr ? "Show the gate display" : "Show the response curve");
+    curveButton.setVisible (pedalEq != nullptr || pedalGate != nullptr);
     curveButton.onClick = [this]
     {
         const auto show = curveButton.getToggleState();
@@ -1289,15 +1318,42 @@ void BlockPanel::setFxUnit (ShowSession& session, int blockIndex, PresetLibrary&
         if (pedalEq != nullptr)
             pedalEq->setCurveShown (show);
 
+        if (pedalGate != nullptr)
+            pedalGate->setDisplayShown (show);
+
         if (fx->setCurveShown != nullptr)
             fx->setCurveShown (show);
     };
 
-    if (pedalEq != nullptr)
+    if (pedalEq != nullptr || pedalGate != nullptr)
     {
         const auto show = fx->curveShown == nullptr || fx->curveShown();
         curveButton.setToggleState (show, juce::dontSendNotification);
-        pedalEq->setCurveShown (show);
+
+        if (pedalEq != nullptr)
+            pedalEq->setCurveShown (show);
+
+        if (pedalGate != nullptr)
+            pedalGate->setDisplayShown (show);
+    }
+
+    // The S2 follows a leader: its name (blocks named by type) and its playing block.
+    if (pedalGate != nullptr)
+    {
+        const auto leaderId = [this]() -> juce::String
+        {
+            const auto* patch = fx->session.getPatch (fx->session.getActivePatchId());
+            const auto* me = patch != nullptr ? patch->blockAt (fx->blockIndex) : nullptr;
+            const auto it = me != nullptr ? me->refs.find ("linkTo") : std::map<juce::String, juce::String>::const_iterator {};
+            return me != nullptr && it != me->refs.end() ? it->second : juce::String();
+        };
+        pedalGate->getLeaderName = [this, leaderId]
+        {
+            const auto* patch = fx->session.getPatch (fx->session.getActivePatchId());
+            return patch != nullptr ? blockNames::nameOf (*patch, leaderId()) : juce::String();
+        };
+        pedalGate->getLeader = [this, leaderId]() -> const GateBlock* { return dynamic_cast<const GateBlock*> (fx->session.findActiveBlock (leaderId())); };
+        pedalGate->refresh();
     }
 
     // Load capture… stays the panel's file button.

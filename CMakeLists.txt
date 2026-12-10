@@ -477,6 +477,8 @@ target_sources(EncoreUi PRIVATE
     Source/ui/GateFeed.h
     Source/ui/GateDisplay.cpp
     Source/ui/GateDisplay.h
+    Source/ui/PedalGateStage.cpp
+    Source/ui/PedalGateStage.h
     Source/ui/PedalEqCurveData.h
     Source/ui/PedalEqStage.cpp
     Source/ui/PedalEqStage.h
@@ -711,6 +713,7 @@ if(ENCORE_BUILD_TESTS)
         Tests/PedalEqUiTests.cpp
         Tests/PedalEqStageTests.cpp
         Tests/GateUiTests.cpp
+        Tests/GateStageTests.cpp
         Tests/FxPresetTests.cpp
         Tests/MenuWindowTests.cpp
         Tests/ScreenCapture.cpp

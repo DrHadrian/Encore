@@ -22,6 +22,7 @@ namespace encore
 {
 
 class PedalEqStage;
+class PedalGateStage;
 namespace fxPresets { struct Target; }
 class PresetLibrary;
 class ShowSession;
@@ -89,11 +90,14 @@ public:
     /** The G7's block stage, if this block is a Pedal EQ (tests). */
     PedalEqStage* getPedalEqStage() const noexcept { return pedalEq.get(); }
 
+    /** The S2's block stage, if this block is a Pedal Gate (tests). */
+    PedalGateStage* getPedalGateStage() const noexcept { return pedalGate.get(); }
+
     /** The FX header's buttons (tests): Preset, A, B, Curve. */
     juce::TextButton* getPresetButton() noexcept { return fx != nullptr ? &presetButton : nullptr; }
     juce::TextButton* getAButton() noexcept { return fx != nullptr ? &aButton : nullptr; }
     juce::TextButton* getBButton() noexcept { return fx != nullptr ? &bButton : nullptr; }
-    juce::TextButton* getCurveButton() noexcept { return pedalEq != nullptr ? &curveButton : nullptr; }
+    juce::TextButton* getCurveButton() noexcept { return pedalEq != nullptr || pedalGate != nullptr ? &curveButton : nullptr; }
 
     /** The preset menu as it would open now, and its highlighted item (tests). */
     juce::PopupMenu buildPresetMenu (int& highlightId);
@@ -183,6 +187,7 @@ private:
     std::vector<std::unique_ptr<KnobMenu>> knobMenus;
     std::unique_ptr<Gear> gear;
     std::unique_ptr<PedalEqStage> pedalEq;   // the G7's curve and pedal (in place of the gear)
+    std::unique_ptr<PedalGateStage> pedalGate;   // the S2's display and pedal
     std::unique_ptr<FxContext> fx;
     juce::TextButton presetButton, aButton, bButton, curveButton;
     juce::String shownPresetText, shownChip;
