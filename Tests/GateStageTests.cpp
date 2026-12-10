@@ -1154,6 +1154,24 @@ public:
                     pumpUntil (engine, [&] { return ! session.isBuilding(); });
                 };
 
+                // The inspector on the rebuilt chain, once the engine plays it (slow Debug builds
+                // take longer than one dispatch), showing the link as the patch has it.
+                const auto reshow = [&] (int expectedId)
+                {
+                    const auto linked = session.getBlockRef (8, "linkTo").isNotEmpty();
+                    pumpUntil (engine, [&]
+                    {
+                        const auto& now = engine.getChain()->getBlocks();
+                        auto* g = now.size() > 8 ? dynamic_cast<GateBlock*> (now[8].get()) : nullptr;
+                        return ! session.isBuilding() && g != nullptr
+                            && (g->getLinkState() != GateBlock::LinkState::none) == linked;
+                    });
+                    inspector.setBlock (engine.getChain(), 8);
+                    inspector.refresh();
+                    box = findLinkBox();
+                    expectEquals (box != nullptr ? box->getSelectedId() : -1, expectedId, "the box shows the patch's link");
+                };
+
                 // A pick on the menu as opened: None unlinks.
                 box->showPopup();
                 juce::PopupMenu::dismissAllActiveMenus();
@@ -1161,16 +1179,14 @@ public:
                 expect (session.getBlockRef (8, "linkTo").isEmpty(), "None unlinks");
 
                 // Linked again by the menu: the leader's item.
-                inspector.refresh();
-                box = findLinkBox();
+                reshow (1);
                 box->showPopup();
                 juce::PopupMenu::dismissAllActiveMenus();
                 pick (4);   // None, then the gates at 0, 2, 6, 7
                 expectEquals (session.getBlockRef (8, "linkTo"), leaderId, "the leader picked: linked");
 
                 // The menu opens here; another patch (with its own gates) plays before the pick.
-                inspector.refresh();
-                box = findLinkBox();
+                reshow (4);
                 box->showPopup();
                 juce::PopupMenu::dismissAllActiveMenus();
 
