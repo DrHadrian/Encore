@@ -808,6 +808,18 @@ void MainComponent::showSelectedBlock()
             };
         }
         blockPanel->getExpressionPedal = [this, index] (const juce::String& id) { return session->getExpressionPedal (index, id); };
+        blockPanel->getAudioInputs = [this]
+        {
+            // This computer's inputs by the names the show uses, with the device's channel names (the X4's key menu).
+            std::vector<std::pair<juce::String, juce::String>> inputs;
+            const auto names = deviceManager.getCurrentAudioDevice() != nullptr ? deviceManager.getCurrentAudioDevice()->getInputChannelNames()
+                                                                                : juce::StringArray();
+
+            for (const auto& input : engine.getRouting().inputs)
+                inputs.emplace_back (input.name, juce::isPositiveAndBelow (input.channel - 1, names.size()) ? names[input.channel - 1] : juce::String());
+
+            return inputs;
+        };
         blockPanel->onExpressionChosen = [this, index] (const juce::String& id, int pedal)
         {
             // Rebuilds the patch, which replaces this panel: do it after the menu callback.

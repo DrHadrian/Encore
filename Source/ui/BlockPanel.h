@@ -110,6 +110,13 @@ public:
     void showExpressionMenu (const juce::String& paramId, juce::Component& target);
     void showKeyMenu (juce::Component& target);   // the X4's key
 
+    /** This computer's audio inputs for the X4's key menu: the name the show
+        stores, and the device's channel name ("Mic/Inst"; "" = none). */
+    std::function<std::vector<std::pair<juce::String, juce::String>>()> getAudioInputs;
+
+    /** The X4's key as the menu and the field name it ("Input 2 (Mic/Inst)", "Overdrive"). */
+    juce::String keyDisplayName() const;
+
     /** Opens the chooser for the block's file (the header's file button; the
         inspector's Load capture…). */
     void chooseFile();

@@ -851,39 +851,122 @@ void BlockPanel::showExpressionMenu (const juce::String& id, juce::Component& ta
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target));
 }
 
-void BlockPanel::showKeyMenu (juce::Component& target)
+juce::String BlockPanel::keyDisplayName() const
 {
-    // The X4's key (README §5): Input, Guitar. Audio inputs and earlier blocks come with the key refs (U2 step 8).
-    auto* key = block.findParameter ("key");
+    auto* key = const_cast<Block&> (block).findParameter ("key");
 
     if (key == nullptr)
+        return {};
+
+    switch ((StudioGateBlock::Key) juce::roundToInt (key->getValue()))
+    {
+        case StudioGateBlock::Key::input:   return "Input";
+        case StudioGateBlock::Key::guitar:  return "Guitar";
+        case StudioGateBlock::Key::audioInput:
+        {
+            // The show's name, with the device's channel name in brackets where it differs (correction 5).
+            const auto name = fx != nullptr ? fx->session.getBlockRef (fx->blockIndex, "keyInput") : juce::String();
+
+            if (name.isEmpty())
+                return "Audio input";
+
+            if (getAudioInputs != nullptr)
+                for (const auto& [show, device] : getAudioInputs())
+                    if (show.equalsIgnoreCase (name) && device.isNotEmpty() && ! device.equalsIgnoreCase (show))
+                        return name + " (" + device + ")";
+
+            return name;
+        }
+        case StudioGateBlock::Key::block:
+        {
+            const auto id = fx != nullptr ? fx->session.getBlockRef (fx->blockIndex, "keyBlock") : juce::String();
+            const auto* patch = fx != nullptr ? fx->session.getPatch (fx->session.getActivePatchId()) : nullptr;
+            const auto name = patch != nullptr && id.isNotEmpty() ? blockNames::nameOf (*patch, id) : juce::String();
+            return name.isNotEmpty() ? name : juce::String ("Block");
+        }
+    }
+
+    return {};
+}
+
+void BlockPanel::showKeyMenu (juce::Component& target)
+{
+    // The X4's key (README §5): Input, Guitar · AUDIO INPUTS (this computer's, by the show's names,
+    // the device's in brackets) · EARLIER BLOCKS (only blocks before this one, by type). Each pick is
+    // one edit; the menu holds the patch and block it was opened for, and checks them before it acts.
+    auto* key = block.findParameter ("key");
+
+    if (key == nullptr || fx == nullptr)
         return;
 
-    const auto current = juce::roundToInt (key->getValue());
+    const auto current = (StudioGateBlock::Key) juce::roundToInt (key->getValue());
+    const auto patchId = fx->session.getActivePatchId();
+    const auto blockId = fx->session.getBlockId (fx->blockIndex);
+    const auto currentInput = fx->session.getBlockRef (fx->blockIndex, "keyInput");
+    const auto currentBlock = fx->session.getBlockRef (fx->blockIndex, "keyBlock");
     juce::Component::SafePointer<BlockPanel> safe (this);
-    const auto pick = [safe] (StudioGateBlock::Key k)
+
+    const auto pick = [safe, patchId, blockId] (StudioGateBlock::Key k, juce::String ref)
     {
-        return [safe, k]
+        return [safe, patchId, blockId, k, ref]
         {
-            if (safe == nullptr)
-                return;
+            // The edit rebuilds the patch, which replaces this panel: after the menu's callback.
+            juce::MessageManager::callAsync ([safe, patchId, blockId, k, ref]
+            {
+                if (safe == nullptr || safe->fx == nullptr)
+                    return;
 
-            if (auto* p = safe->block.findParameter ("key"))
-                p->setValue ((float) k);
+                auto& session = safe->fx->session;
 
-            safe->refresh();
+                // Still the same patch and block (the show may have changed under the menu).
+                if (session.getActivePatchId() != patchId || session.getBlockId (safe->fx->blockIndex) != blockId)
+                    return;
 
-            if (safe->onEdited != nullptr)
-                safe->onEdited();
+                const auto index = safe->fx->blockIndex;
+                const auto onEdited = safe->onEdited;   // a copy: the panel may go with the rebuild
+
+                if (session.setGateKey (index, (int) k, ref) && onEdited != nullptr)
+                    onEdited();
+            });
         };
     };
 
     juce::PopupMenu menu;
     juce::PopupMenu::Item input ("Input"), guitar ("Guitar");
-    input.setTicked (current == (int) StudioGateBlock::Key::input).setAction (pick (StudioGateBlock::Key::input));
-    guitar.setTicked (current == (int) StudioGateBlock::Key::guitar).setAction (pick (StudioGateBlock::Key::guitar));
+    input.setTicked (current == StudioGateBlock::Key::input).setAction (pick (StudioGateBlock::Key::input, {}));
+    guitar.setTicked (current == StudioGateBlock::Key::guitar).setAction (pick (StudioGateBlock::Key::guitar, {}));
     menu.addItem (input);
     menu.addItem (guitar);
+
+    menu.addSeparator();
+    menu.addSectionHeader ("Audio inputs");
+    const auto inputs = getAudioInputs != nullptr ? getAudioInputs() : std::vector<std::pair<juce::String, juce::String>> {};
+
+    for (const auto& [show, device] : inputs)
+    {
+        juce::PopupMenu::Item item (device.isNotEmpty() && ! device.equalsIgnoreCase (show) ? show + " (" + device + ")" : show);
+        item.setTicked (current == StudioGateBlock::Key::audioInput && show.equalsIgnoreCase (currentInput)).setAction (pick (StudioGateBlock::Key::audioInput, show));
+        menu.addItem (item);
+    }
+
+    if (inputs.empty())
+        menu.addItem (juce::PopupMenu::Item ("No other inputs").setEnabled (false));
+
+    menu.addSeparator();
+    menu.addSectionHeader ("Earlier blocks");
+    const auto* patch = fx->session.getPatch (patchId);
+    const auto earlier = fx->session.earlierBlocks (fx->blockIndex);
+
+    for (const auto& id : earlier)
+    {
+        juce::PopupMenu::Item item (patch != nullptr ? blockNames::nameOf (*patch, id) : id);
+        item.setTicked (current == StudioGateBlock::Key::block && id == currentBlock).setAction (pick (StudioGateBlock::Key::block, id));
+        menu.addItem (item);
+    }
+
+    if (earlier.isEmpty())
+        menu.addItem (juce::PopupMenu::Item ("No blocks before this one").setEnabled (false));
+
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&target).withMinimumWidth (210));
 }
 
@@ -1406,6 +1489,8 @@ void BlockPanel::setFxUnit (ShowSession& session, int blockIndex, PresetLibrary&
         lookDisplayButton.setToggleState (display, juce::dontSendNotification);
         lookRackButton.setToggleState (! display, juce::dontSendNotification);
         studioGate->setLook (display ? StudioGateStage::Look::display : StudioGateStage::Look::rack);
+        studioGate->getKeyName = [this] { return keyDisplayName(); };
+        studioGate->refresh();
     }
 
     // The view toggle: the G7's Curve, the S2's Display (per computer, not an undo step).
@@ -1439,23 +1524,31 @@ void BlockPanel::setFxUnit (ShowSession& session, int blockIndex, PresetLibrary&
             pedalGate->setDisplayShown (show);
     }
 
-    // The S2 follows a leader: its name (blocks named by type) and its playing block.
-    if (pedalGate != nullptr)
+    // A gate follows a leader: its name (blocks named by type) and its playing block.
+    if (pedalGate != nullptr || studioGate != nullptr)
     {
-        const auto leaderId = [this]() -> juce::String
+        const auto leaderId = [this]() -> juce::String { return fx->session.getBlockRef (fx->blockIndex, "linkTo"); };
+        const auto leaderName = [this, leaderId]
         {
             const auto* patch = fx->session.getPatch (fx->session.getActivePatchId());
-            const auto* me = patch != nullptr ? patch->blockAt (fx->blockIndex) : nullptr;
-            const auto it = me != nullptr ? me->refs.find ("linkTo") : std::map<juce::String, juce::String>::const_iterator {};
-            return me != nullptr && it != me->refs.end() ? it->second : juce::String();
+            const auto id = leaderId();
+            return patch != nullptr && id.isNotEmpty() ? blockNames::nameOf (*patch, id) : juce::String();
         };
-        pedalGate->getLeaderName = [this, leaderId]
+        const auto leader = [this, leaderId]() -> const GateBlock* { return dynamic_cast<const GateBlock*> (fx->session.findActiveBlock (leaderId())); };
+
+        if (pedalGate != nullptr)
         {
-            const auto* patch = fx->session.getPatch (fx->session.getActivePatchId());
-            return patch != nullptr ? blockNames::nameOf (*patch, leaderId()) : juce::String();
-        };
-        pedalGate->getLeader = [this, leaderId]() -> const GateBlock* { return dynamic_cast<const GateBlock*> (fx->session.findActiveBlock (leaderId())); };
-        pedalGate->refresh();
+            pedalGate->getLeaderName = leaderName;
+            pedalGate->getLeader = leader;
+            pedalGate->refresh();
+        }
+
+        if (studioGate != nullptr)
+        {
+            studioGate->getLeaderName = leaderName;
+            studioGate->getLeader = leader;
+            studioGate->refresh();
+        }
     }
 
     // Load capture… stays the panel's file button.

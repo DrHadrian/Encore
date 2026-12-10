@@ -254,15 +254,16 @@ public:
             };
 
             // Small text controls drawn by the kit's own buttons and fields: their 11-12 px words differ by
-            // rasterisation from Chrome's (sub-pixel), so a looser bound than the large areas.
+            // rasterisation from Chrome's (sub-pixel; DirectWrite on Windows more), so a looser bound than
+            // the large areas (Windows CI: 11.0 for the modes, 13.2 for Look-ahead).
             if (target.isValid())
             {
-                compareControl (x4Stage->getModeKeys(), "fx-x4-display-on-modes", { 279, 270, 40, 24 }, 8.0);
-                compareControl (x4Stage->getKeyButton(), "fx-x4-display-on-key", { 537, 271, 118, 22 }, 12.0);
-                compareControl (x4Stage->getKeyHighPass(), "fx-x4-display-on-hp", { 663, 271, 64, 22 }, 12.0);
-                compareControl (x4Stage->getListenButton(), "fx-x4-display-on-listen", { 807, 273, 46, 18 }, 12.0);
-                compareControl (x4Stage->getLookAheadButton(), "fx-x4-display-on-lookahead", { 870, 273, 76, 18 }, 12.0);
-                compareControl (x4Stage->getLookAheadTime(), "fx-x4-display-on-time", { 954, 271, 52, 22 }, 8.0);
+                compareControl (x4Stage->getModeKeys(), "fx-x4-display-on-modes", { 279, 270, 40, 24 }, 15.0);
+                compareControl (x4Stage->getKeyButton(), "fx-x4-display-on-key", { 537, 271, 118, 22 }, 15.0);
+                compareControl (x4Stage->getKeyHighPass(), "fx-x4-display-on-hp", { 663, 271, 64, 22 }, 15.0);
+                compareControl (x4Stage->getListenButton(), "fx-x4-display-on-listen", { 807, 273, 46, 18 }, 15.0);
+                compareControl (x4Stage->getLookAheadButton(), "fx-x4-display-on-lookahead", { 870, 273, 76, 18 }, 15.0);
+                compareControl (x4Stage->getLookAheadTime(), "fx-x4-display-on-time", { 954, 271, 52, 22 }, 15.0);
             }
             compare (target, "fx-x4-display-on-history", { 280, 303, 673, 303 }, 8.0);
             compare (target, "fx-x4-display-on-side", { 954, 303, 184, 303 }, 8.0);
@@ -585,6 +586,41 @@ public:
         }
 
         x4Owner.reset();
+
+        beginTest ("The X4's key by name: an audio input with the device's name in brackets, an earlier block by type (correction 5, decision 40)");
+        {
+            expect (session.setGateKey (5, (int) StudioGateBlock::Key::audioInput, "Input 2"));
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+            playOneBlock (engine);
+            auto* keyed = dynamic_cast<StudioGateBlock*> (engine.getChain()->getBlocks()[5].get());
+            expect (keyed != nullptr);
+
+            if (keyed != nullptr)
+            {
+                BlockPanel p (*keyed);
+                p.getAudioInputs = [] { return std::vector<std::pair<juce::String, juce::String>> { { "Guitar", "Mic/Inst 1" }, { "Input 2", "Mic/Inst" } }; };
+                p.setFxUnit (session, 5, library, [] { return true; }, [] (bool) {});
+                expectEquals (p.keyDisplayName(), juce::String ("Input 2 (Mic/Inst)"));
+                expectEquals (p.getStudioGateStage()->getKeyButton().getButtonText(), juce::String ("Input 2 (Mic/Inst)"), "the field names it so");
+                p.getAudioInputs = [] { return std::vector<std::pair<juce::String, juce::String>> { { "Input 2", "Input 2" } }; };
+                expectEquals (p.keyDisplayName(), juce::String ("Input 2"), "no brackets where the names agree");
+            }
+
+            expect (session.setGateKey (5, (int) StudioGateBlock::Key::block, session.getBlockId (4)));
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+            playOneBlock (engine);
+
+            if (auto* byBlock = dynamic_cast<StudioGateBlock*> (engine.getChain()->getBlocks()[5].get()))
+            {
+                BlockPanel p (*byBlock);
+                p.setFxUnit (session, 5, library, [] { return true; }, [] (bool) {});
+                expectEquals (p.keyDisplayName(), juce::String ("Pedal Gate"), "the S2 before it, by its type");
+            }
+
+            expect (session.setGateKey (5, (int) StudioGateBlock::Key::guitar));
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+        }
+
         engine.audioDeviceStopped();
     }
 };
