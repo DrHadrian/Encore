@@ -104,6 +104,10 @@ public:
     float getLearnedFloorDb() const noexcept    { return floorNow.load (std::memory_order_relaxed); }
     bool isLearningFrozen() const noexcept      { return frozenNow.load (std::memory_order_relaxed); }
 
+    /** Learning is frozen because the tuner is open (not just near-silence): what
+        the UI says "Learning frozen · tuner open" about (U2). Any thread. */
+    bool isFrozenByTuner() const noexcept       { return tunerOpenNow.load (std::memory_order_relaxed) && isLearningFrozen(); }
+
     /** Key listen (edit only, not saved): the output becomes the filtered
         key on every channel, crossfaded in and out. */
     void setKeyListen (bool shouldListen) noexcept { keyListen.store (shouldListen, std::memory_order_relaxed); }
@@ -275,7 +279,7 @@ private:
     bool wasFollowing = false;
     std::atomic<int> linkStateNow { (int) LinkState::none };
 
-    std::atomic<bool> openNow { true }, frozenNow { false };
+    std::atomic<bool> openNow { true }, frozenNow { false }, tunerOpenNow { false };
     std::atomic<float> reductionNow { 0.0f }, floorNow { dsp::AdaptiveGate::initialFloorDb };
 };
 

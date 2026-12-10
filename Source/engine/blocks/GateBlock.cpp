@@ -555,6 +555,7 @@ void GateBlock::processBlock (float* const* channels, int numChannels, int numSa
 
     // The gains: per sample, from the key.
     const auto tunerOpen = context.tunerOpen;
+    tunerOpenNow.store (tunerOpen, std::memory_order_relaxed);   // for the UI's words (a relaxed store: real-time safe)
     float* g[2] = { gains.getWritePointer (0), gains.getWritePointer (1) };
     float* f[2] = { filteredKey.getWritePointer (0), filteredKey.getWritePointer (1) };
     current.run (keys, keyChannels, numSamples, numChannels, g, f, tunerOpen, sharedLevel, sharedOpen, &bus);
