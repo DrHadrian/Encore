@@ -102,6 +102,30 @@ struct GateEnvelopeSettings
     GateMode mode = GateMode::gate;
 };
 
+/** The transfer curve (the X4's display, U2): where a steady level comes out,
+    dB, once the envelope has settled, from the same rules as GateEnvelope.
+    Gate: unchanged at or above the threshold, down by Range below it.
+    Expander: below the threshold down by (threshold - level) * (ratio - 1),
+    at most |Range|. Ducker, keyed by the level itself: down by Range at or
+    above the threshold. (The gate's hysteresis decides only when a falling
+    level closes it: the curve's step between threshold - hysteresis and
+    the threshold, drawn by the display.) Any thread. */
+inline float steadyOutputDb (GateMode mode, float levelDb, float thresholdDb, float rangeDb, float ratio) noexcept
+{
+    const auto range = std::clamp (rangeDb, -90.0f, 0.0f);
+
+    switch (mode)
+    {
+        case GateMode::expander:
+            return levelDb - std::clamp ((thresholdDb - levelDb) * (std::clamp (ratio, 1.0f, 100.0f) - 1.0f), 0.0f, -range);
+        case GateMode::ducker:
+            return levelDb >= thresholdDb ? levelDb + range : levelDb;
+        case GateMode::gate:
+        default:
+            return levelDb >= thresholdDb ? levelDb : levelDb + range;
+    }
+}
+
 /** A gate's open/close logic and gain, sample-accurate.
 
     - Opens when the level reaches the threshold; the gain then rises

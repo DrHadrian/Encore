@@ -787,6 +787,38 @@ public:
             }
         }
 
+        beginTest ("The transfer curve (steadyOutputDb, the X4's display) is where every mode settles");
+        {
+            for (auto mode : { dsp::GateMode::gate, dsp::GateMode::expander, dsp::GateMode::ducker })
+                for (auto rangeDb : { -40.0f, -12.0f })
+                    for (auto levelDb : { -20.0f, -35.0f, -50.0f, -70.0f })   // outside the gate's hysteresis band (-46 ... -40)
+                    {
+                        dsp::GateEnvelopeSettings settings;
+                        settings.mode = mode;
+                        settings.thresholdDb = -40.0f;
+                        settings.hysteresisDb = 6.0f;
+                        settings.ratio = 4.0f;
+                        settings.rangeDb = rangeDb;
+                        settings.attackMs = 1.0f;
+                        settings.holdMs = 1.0f;
+                        settings.releaseMs = 5.0f;
+
+                        dsp::GateEnvelope gate;
+                        gate.prepare (sampleRate);
+                        gate.setSettings (settings);
+                        gate.reset (true);
+
+                        const auto level = juce::Decibels::decibelsToGain (levelDb, -200.0f);
+                        float g = 1.0f;
+
+                        for (int i = 0; i < 9600; ++i)   // 200 ms: settled
+                            g = gate.process (level);
+
+                        expectWithinAbsoluteError (levelDb + toDb (g), dsp::steadyOutputDb (mode, levelDb, -40.0f, rangeDb, 4.0f), 0.05f,
+                                                   juce::String ((int) mode) + " at " + juce::String (levelDb) + " dB, range " + juce::String (rangeDb));
+                    }
+        }
+
         beginTest ("Expander: attack and release move the reduction in dB, |Range| per time");
         {
             dsp::GateEnvelopeSettings settings;
