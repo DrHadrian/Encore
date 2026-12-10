@@ -13,6 +13,7 @@
 #include "engine/blocks/StudioGateBlock.h"
 #include "model/ShowJson.h"
 #include "session/ShowSession.h"
+#include "session/BlockNames.h"
 
 namespace encore::test
 {
@@ -147,6 +148,10 @@ public:
                 expectEquals (after[1].type, juce::String ("nam"));
                 expectEquals (after[2].type, juce::String (PedalGateBlock::typeId));
                 expectEquals (after[2].refs.at ("linkTo"), after[0].id);
+                expectEquals (blockNames::linkGroup (*patch, after[0].id), 1, "the leader: link mark 1 (fx-gate-pair)");
+                expectEquals (blockNames::linkGroup (*patch, after[2].id), 1, "its follower too");
+                expectEquals (blockNames::nameOf (*patch, after[0].id), juce::String ("Pedal Gate 1"));
+                expectEquals (blockNames::nameOf (*patch, after[2].id), juce::String ("Pedal Gate 2"));
 
                 if (auto* rebuilt = engine.getChain())
                 {

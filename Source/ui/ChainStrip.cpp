@@ -710,14 +710,27 @@ juce::PopupMenu ChainStrip::blockTypeMenu (int insertAt, int lane)
     // The new block is selected once built: its index in the chain.
     const auto flatIndex = lane == 0 || chain == nullptr ? insertAt : chain->getNumMainBlocks() + insertAt;
 
-    addBlockTypes (menu, getMenuBlockTypes(), [safeThis, insertAt, lane, flatIndex] (const juce::String& id)
+    // The Gate pair goes around the amp: only with one in the patch (the session refuses otherwise).
+    GatePair pair;
+
+    if (chain != nullptr)
+        for (auto& b : chain->getBlocks())
+            pair.enabled = pair.enabled || b->getTypeId() == NamAmpBlock::typeId;
+
+    pair.onPick = [safeThis]
+    {
+        if (safeThis != nullptr)
+            safeThis->session.addGatePair();
+    };
+
+    addBlockTypes (menu, menuBlockTypes != nullptr ? menuBlockTypes() : getMenuBlockTypes(), [safeThis, insertAt, lane, flatIndex] (const juce::String& id)
     {
         if (safeThis != nullptr)
         {
             safeThis->selected = flatIndex;
             safeThis->session.addBlock (id, insertAt, lane);
         }
-    });
+    }, pair);
 
     // Plugins, by maker (Settings > Plugins finds them).
     menu.addSeparator();

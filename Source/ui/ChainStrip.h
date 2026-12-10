@@ -73,6 +73,10 @@ public:
         types, then Plugin ▸ makers ▸ plugins, Find plugins... */
     juce::PopupMenu blockTypeMenu (int insertAt, int lane = 0);
 
+    /** The types the Add block menu offers: getMenuBlockTypes() (hidden units left out). Tests
+        set getBlockTypes() to reach a unit still hidden (the Gate pair before the rig test). */
+    std::function<std::vector<BlockType>()> menuBlockTypes = [] { return getMenuBlockTypes(); };
+
     /** The Add block menu's block types (U1, fx-g7-README §9): AMP & CAB,
         today's effects as plain items, then FX UNITS by family with the
         model name on the right. `types` is getMenuBlockTypes() in the app
