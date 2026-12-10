@@ -169,7 +169,7 @@ bool ShowSession::pickPreset (int blockIndex, const juce::String& presetRef, con
         if (const auto fromLibrary = library.load (model->type, name))
         {
             values = wholePreset (live, fromLibrary->values);
-            show.presets[model->type][name] = values;   // the show's copy is the version picked
+            show.presets[presetTypeOf (model->type)][name] = values;   // the show's copy is the version picked
         }
         else if (const auto* copy = show.findPreset (model->type, name))
         {
@@ -242,7 +242,7 @@ juce::Result ShowSession::savePreset (int blockIndex, const juce::String& name, 
         return written;
 
     // A name that differs only in case from one in the show takes that one's place.
-    auto& copies = show.presets[model->type];
+    auto& copies = show.presets[presetTypeOf (model->type)];
 
     for (auto copy = copies.begin(); copy != copies.end();)
         copy = copy->first.equalsIgnoreCase (preset.name) && copy->first != preset.name ? copies.erase (copy) : std::next (copy);
@@ -261,7 +261,7 @@ juce::Result ShowSession::renamePreset (const juce::String& blockType, const juc
     // A name only this show keeps (its copy of a preset not on this computer)
     // is taken too, so the rename can't overwrite it (U1 audit).
     if (! newName.equalsIgnoreCase (from))
-        if (const auto type = show.presets.find (blockType); type != show.presets.end())
+        if (const auto type = show.presets.find (presetTypeOf (blockType)); type != show.presets.end())
             for (const auto& [name, values] : type->second)
                 if (name.equalsIgnoreCase (newName))
                     return juce::Result::fail ("A preset with this name already exists");
@@ -278,7 +278,7 @@ juce::Result ShowSession::renamePreset (const juce::String& blockType, const juc
     {
         for (auto& lane : p.lanes)
             for (auto& b : lane.blocks)
-                if (b.type == blockType)
+                if (presetTypeOf (b.type) == presetTypeOf (blockType))
                     for (auto* ref : { &b.preset, &b.compare.otherPreset })
                         if (ref->equalsIgnoreCase (oldRef))
                         {
@@ -287,7 +287,7 @@ juce::Result ShowSession::renamePreset (const juce::String& blockType, const juc
                         }
     });
 
-    if (auto type = show.presets.find (blockType); type != show.presets.end())
+    if (auto type = show.presets.find (presetTypeOf (blockType)); type != show.presets.end())
         for (auto copy = type->second.begin(); copy != type->second.end(); ++copy)
             if (copy->first.equalsIgnoreCase (from))
             {
@@ -321,7 +321,7 @@ juce::Result ShowSession::deletePreset (const juce::String& blockType, const juc
 
 std::map<juce::String, std::map<juce::String, float>> ShowSession::getShowPresets (const juce::String& blockType) const
 {
-    if (const auto type = show.presets.find (blockType); type != show.presets.end())
+    if (const auto type = show.presets.find (presetTypeOf (blockType)); type != show.presets.end())
         return type->second;
 
     return {};

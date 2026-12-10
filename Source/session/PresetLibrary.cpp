@@ -2,6 +2,7 @@
 // Copyright (C) 2026 the Encore contributors. Licensed under the GNU AGPLv3 (see LICENSE.md).
 
 #include "session/PresetLibrary.h"
+#include "model/ShowModel.h"
 
 #include <algorithm>
 
@@ -18,7 +19,7 @@ namespace
         auto* root = new juce::DynamicObject();
         root->setProperty ("format", format);
         root->setProperty ("formatVersion", 1);
-        root->setProperty ("type", blockType);
+        root->setProperty ("type", presetTypeOf (blockType));   // "studioGate" for the X4 whatever its type id
         root->setProperty ("name", preset.name);
 
         auto* values = new juce::DynamicObject();
@@ -46,7 +47,7 @@ namespace
         PresetLibrary::Preset preset;
         preset.name = root.getProperty ("name", {}).toString().trim();
 
-        if (preset.name.isEmpty() || root.getProperty ("type", {}).toString() != blockType)
+        if (preset.name.isEmpty() || presetTypeOf (root.getProperty ("type", {}).toString()) != presetTypeOf (blockType))
         {
             juce::Logger::writeToLog ("Presets: skipped " + file.getFullPathName() + " (no name, or another unit's)");
             return std::nullopt;
@@ -65,7 +66,7 @@ PresetLibrary::PresetLibrary (juce::File f) : folder (std::move (f)) {}
 
 juce::File PresetLibrary::typeFolder (const juce::String& blockType) const
 {
-    return folder.getChildFile (juce::File::createLegalFileName (blockType));
+    return folder.getChildFile (juce::File::createLegalFileName (presetTypeOf (blockType)));
 }
 
 juce::File PresetLibrary::findFile (const juce::String& blockType, const juce::String& name) const

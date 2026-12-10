@@ -286,9 +286,14 @@ const AmpPreset* ShowModel::findAmp (const juce::String& ampId) const
     return nullptr;
 }
 
+juce::String presetTypeOf (const juce::String& blockType)
+{
+    return blockType == "gate" ? juce::String ("studioGate") : blockType;
+}
+
 const std::map<juce::String, float>* ShowModel::findPreset (const juce::String& blockType, const juce::String& presetName) const
 {
-    if (const auto type = presets.find (blockType); type != presets.end())
+    if (const auto type = presets.find (presetTypeOf (blockType)); type != presets.end())
         if (const auto found = type->second.find (presetName); found != type->second.end())
             return &found->second;
 
@@ -310,7 +315,7 @@ void ShowModel::prunePresets()
             for (const auto& b : lane.blocks)
                 for (const auto* ref : { &b.preset, &b.compare.otherPreset })
                     if (ref->startsWith (user))
-                        used[b.type].insert (ref->substring (user.length()));
+                        used[presetTypeOf (b.type)].insert (ref->substring (user.length()));
     });
 
     for (auto type = presets.begin(); type != presets.end();)

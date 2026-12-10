@@ -535,7 +535,7 @@ std::optional<ShowModel> fromJson (const juce::String& text, juce::String& error
                 for (const auto& named : byName->getProperties())
                     if (auto* values = named.value.getDynamicObject())
                     {
-                        auto& into = show.presets[type.name.toString()][named.name.toString()];
+                        auto& into = show.presets[presetTypeOf (type.name.toString())][named.name.toString()];
 
                         for (const auto& v : values->getProperties())
                             if (v.value.isDouble() || v.value.isInt() || v.value.isInt64())

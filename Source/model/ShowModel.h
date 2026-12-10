@@ -223,6 +223,14 @@ enum class ShowTemplate { band, musical, worship, solo };
     so the model needs no list of its own. Any thread. */
 bool isNewModuleBlockType (const juce::String& blockType);
 
+/** The type a block's user presets are filed under, in the show's copies and in
+    this computer's library: the block's type id, except the Studio Gate "X4",
+    whose presets stay under "studioGate" when its type becomes "gate" with the
+    switch-over (U2 step 11, GATE-PLAN 11): one folder and one table before and
+    after, so a preset saved in the rig-test build is still there. ("gate" is
+    today's Noise gate, which has no presets, so the mapping never meets it.) */
+juce::String presetTypeOf (const juce::String& blockType);
+
 struct ShowModel
 {
     // 2: plugin blocks (milestone 10). 3: routing (milestone 11): patch inputs,
@@ -252,7 +260,7 @@ struct ShowModel
         block uses it any more (prunePresets). Saved from schema 5. */
     std::map<juce::String, std::map<juce::String, std::map<juce::String, float>>> presets;
 
-    /** The show's copy of a user preset, or null. */
+    /** The show's copy of a user preset, or null (`blockType` goes through presetTypeOf). */
     const std::map<juce::String, float>* findPreset (const juce::String& blockType, const juce::String& presetName) const;
 
     /** Drops the preset copies no block (set A or B, any patch) uses. */
