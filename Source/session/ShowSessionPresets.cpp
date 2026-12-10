@@ -77,6 +77,23 @@ juce::String ShowSession::getBlockPreset (int blockIndex) const
     return block != nullptr ? block->preset : juce::String();
 }
 
+Block* ShowSession::findActiveBlock (const juce::String& blockId) const
+{
+    const auto* patch = findPatchForKey (activePatchId);
+    const auto it = chains.find (activePatchId);
+
+    if (patch == nullptr || it == chains.end() || it->second == nullptr || blockId.isEmpty())
+        return nullptr;
+
+    const auto& blocks = it->second->getBlocks();
+
+    for (int i = 0; i < patch->numBlocks() && i < (int) blocks.size(); ++i)
+        if (const auto* b = patch->blockAt (i); b != nullptr && b->id == blockId)
+            return blocks[(size_t) i].get();
+
+    return nullptr;
+}
+
 juce::String ShowSession::getBlockId (int blockIndex) const
 {
     const auto* patch = findPatchForKey (activePatchId);
