@@ -716,6 +716,7 @@ BlockPanel::BlockPanel (Block& blockToEdit) : block (blockToEdit)
         studioGate->getExpressionPedal = [this] (const juce::String& id) { return getExpressionPedal != nullptr ? getExpressionPedal (id) : 0; };
         studioGate->onExpressionMenu = [this] (const juce::String& id, juce::Component& target) { showExpressionMenu (id, target); };
         studioGate->onKeyMenu = [this] (juce::Component& target) { showKeyMenu (target); };
+        studioGate->onPowerToggled = [this] { updateHeader(); };
         studioGate->onEdited = [this]
         {
             updateHeader();
@@ -1373,6 +1374,40 @@ void BlockPanel::setFxUnit (ShowSession& session, int blockIndex, PresetLibrary&
         b->addMouseListener (this, false);
     }
 
+    // The X4's Look: Display | Rack (per computer: its view setting, on = Display; not an undo step).
+    if (studioGate != nullptr)
+    {
+        lookDisplayButton.setButtonText ("Display");
+        lookRackButton.setButtonText ("Rack");
+        theme::setSegment (lookDisplayButton, theme::Segment::first);
+        theme::setSegment (lookRackButton, theme::Segment::last);
+        const auto tip = juce::String ("Look: Display or Rack. Encore remembers the last one on this computer.");
+
+        for (auto* b : { &lookDisplayButton, &lookRackButton })
+        {
+            theme::setVariant (*b, theme::Variant::small);
+            b->setWantsKeyboardFocus (true);
+            b->setClickingTogglesState (false);
+            b->setTooltip (tip);
+            b->onClick = [this, b]
+            {
+                const auto display = b == &lookDisplayButton;
+                studioGate->setLook (display ? StudioGateStage::Look::display : StudioGateStage::Look::rack);
+                lookDisplayButton.setToggleState (display, juce::dontSendNotification);
+                lookRackButton.setToggleState (! display, juce::dontSendNotification);
+
+                if (this->fx->setCurveShown != nullptr)
+                    this->fx->setCurveShown (display);
+            };
+            addAndMakeVisible (*b);
+        }
+
+        const auto display = this->fx->curveShown == nullptr || this->fx->curveShown();
+        lookDisplayButton.setToggleState (display, juce::dontSendNotification);
+        lookRackButton.setToggleState (! display, juce::dontSendNotification);
+        studioGate->setLook (display ? StudioGateStage::Look::display : StudioGateStage::Look::rack);
+    }
+
     // The view toggle: the G7's Curve, the S2's Display (per computer, not an undo step).
     curveButton.setButtonText (pedalGate != nullptr ? "Display" : "Curve");
     curveButton.setClickingTogglesState (true);
@@ -1562,6 +1597,15 @@ void BlockPanel::layOutFxHeader (juce::Rectangle<int> header)
     bButton.setBounds (header.removeFromRight (fxSegmentW).getX(), top - 1, fxSegmentW, h + 2);
     aButton.setBounds (header.removeFromRight (fxSegmentW).getX(), top - 1, fxSegmentW, h + 2);
     header.removeFromRight (fxHeaderGap);
+
+    // The X4's Look pair (Preset ▾ · Display | Rack · A | B): its border round its 18 px buttons, as A | B.
+    if (lookRackButton.isVisible())
+    {
+        const auto rw = lookRackButton.getBestWidthForHeight (h), dw = lookDisplayButton.getBestWidthForHeight (h);
+        lookRackButton.setBounds (header.removeFromRight (rw).getX(), top - 1, rw, h + 2);
+        lookDisplayButton.setBounds (header.removeFromRight (dw).getX(), top - 1, dw, h + 2);
+        header.removeFromRight (fxHeaderGap);
+    }
 
     const auto w = presetButton.getBestWidthForHeight (h);
     presetButton.setBounds (header.removeFromRight (w).getX(), top, w, h + size::buttonDrop);

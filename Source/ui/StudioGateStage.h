@@ -40,6 +40,19 @@ public:
     explicit StudioGateStage (StudioGateBlock&);
     ~StudioGateStage() override;
 
+    /** The look: Display (the mode row, the well, the knob row) or Rack (the 6U face,
+        StudioGateRack.cpp). Per computer, the owner's setting; not an undo step. */
+    enum class Look { display, rack };
+    void setLook (Look);
+    Look getLook() const noexcept { return look; }
+
+    class Rack;
+    Rack* getRack() const noexcept { return rack.get(); }
+
+    /** The patch is over this computer's latency limit with the look-ahead on (the
+        rack's readout amber; the owner knows the limit). */
+    void setLookAheadOverLimit (bool);
+
     void resized() override;
     void paint (juce::Graphics&) override;
 
@@ -85,6 +98,7 @@ public:
     std::function<juce::String()> getKeyName;                        // "Input 2 (Mic/Inst)", "Overdrive"
     std::function<void (juce::Component& target)> onKeyMenu;
     std::function<void()> onEdited;
+    std::function<void()> onPowerToggled;
 
     /** The parameter's value as the knob row shows it now (tests). */
     float parameterValue (const juce::String& id) const;
@@ -94,6 +108,7 @@ private:
     friend class Well;
 
     void setParameter (const juce::String& id, float value);
+    void setListening (bool);   // Listen held (either look): the engine plays the key
     void setProportion (const juce::String& id, float proportion);
     void updateControls();
     void updateDisplay();
@@ -107,7 +122,11 @@ private:
     kit::SegmentedControl modeKeys, smartCurve, detector, stereo;
     juce::TextButton keyButton, listenButton, lookAheadButton;
     kit::DragField keyHp, keyLp, lookAheadTime;
-    std::unique_ptr<Well> wellView;   // the well's background, the side panel; the display and the transfer in it
+    std::unique_ptr<Well> wellView;
+    std::unique_ptr<Rack> rack;
+    Look look = Look::display;
+    bool lookAheadOverLimit = false;
+    juce::String rackState;   // what the rack showed last (it repaints only on change)   // the well's background, the side panel; the display and the transfer in it
     GateDisplay display { GateDisplay::Style::studio };
     GateTransfer transfer;
     std::array<kit::TickKnob, numKnobs> knobs;

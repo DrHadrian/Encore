@@ -3,6 +3,8 @@
 
 #include "ui/StudioGateStage.h"
 
+#include "ui/StudioGateRack.h"
+
 #include "ui/PedalGateStage.h"
 #include "ui/theme/EncoreFonts.h"
 #include "ui/theme/EncoreFxTheme.h"
@@ -260,10 +262,8 @@ StudioGateStage::StudioGateStage (StudioGateBlock& b) : block (b)
 
         if (down != listening)
         {
-            listening = down;
-            block.setKeyListen (listening);
+            setListening (down);
             listenButton.setToggleState (listening, juce::dontSendNotification);
-            updateDisplay();
         }
     };
     addAndMakeVisible (listenButton);
@@ -324,11 +324,63 @@ StudioGateStage::StudioGateStage (StudioGateBlock& b) : block (b)
         addAndMakeVisible (k);
     }
 
+    // The Rack look: built now, shown when picked (it shares this stage's parameters and words).
+    rack = std::make_unique<Rack> (*this);
+    addChildComponent (*rack);
+
     refresh();
+}
+
+void StudioGateStage::setListening (bool shouldListen)
+{
+    if (shouldListen != listening)
+    {
+        listening = shouldListen;
+        block.setKeyListen (listening);
+        updateDisplay();
+    }
+}
+
+void StudioGateStage::setLookAheadOverLimit (bool over)
+{
+    if (over != lookAheadOverLimit)
+    {
+        lookAheadOverLimit = over;
+        refresh();
+    }
+}
+
+void StudioGateStage::setLook (Look newLook)
+{
+    if (newLook == look)
+        return;
+
+    look = newLook;
+    const auto isDisplay = look == Look::display;
+
+    for (juce::Component* c : { (juce::Component*) &modeKeys, (juce::Component*) &detector, (juce::Component*) &stereo, (juce::Component*) &keyButton,
+                                (juce::Component*) &keyHp, (juce::Component*) &keyLp, (juce::Component*) &listenButton,
+                                (juce::Component*) &lookAheadButton, (juce::Component*) &lookAheadTime, (juce::Component*) wellView.get() })
+        c->setVisible (isDisplay);
+
+    for (auto& k : knobs)
+        k.setVisible (isDisplay);
+
+    smartCurve.setVisible (isDisplay && modeIndex() == (int) StudioGateBlock::Mode::smart);
+    rack->setVisible (! isDisplay);
+
+    // One display on screen at a time: the other gives up its feed.
+    display.setGate (isDisplay ? &block : nullptr);
+    rack->setDisplayActive (! isDisplay);
+    resized();
+    refresh();
+    repaint();
 }
 
 StudioGateStage::~StudioGateStage()
 {
+    rack.reset();
+
     if (listening)
         block.setKeyListen (false);   // Listen is held: never left on
 }
@@ -436,7 +488,7 @@ void StudioGateStage::updateControls()
     const auto smart = mode == (int) StudioGateBlock::Mode::smart;
 
     modeKeys.setSelected (mode);
-    smartCurve.setVisible (smart);
+    smartCurve.setVisible (smart && look == Look::display);
     smartCurve.setSelected (parameterValue ("smartCurve") >= 0.5f ? 1 : 0);
     detector.setSelected (parameterValue ("detector") >= 0.5f ? 1 : 0);
     stereo.setSelected (parameterValue ("stereoLink") >= 0.5f ? 1 : 0);
@@ -570,6 +622,9 @@ void StudioGateStage::updateDisplay()
                                   && block.getKeyState() == GateBlock::KeyState::inUse);
     display.setLines (lines);
     display.setOn (true);   // off: the whole well is at 45 % (below), not the display alone
+
+    if (rack != nullptr)
+        rack->getDisplay().setLines (lines);
     wellView->setAlpha (block.isEnabled() ? 1.0f : greyed);
 
     // The chip: Listening (blue), Learning frozen (blue, Smart), or the key's info (amber).
@@ -583,9 +638,26 @@ void StudioGateStage::updateDisplay()
     else
         display.setChip ({}, false);
 
-    display.setReadout (draggingLine ? "Threshold " + PedalGateStage::dbText (threshold)
-                                         + (smart ? dot() + juce::String (juce::roundToInt (threshold - floor)) + " dB above the noise floor" : juce::String())
-                                     : juce::String());
+    const auto readout = draggingLine ? "Threshold " + PedalGateStage::dbText (threshold)
+                                            + (smart ? dot() + juce::String (juce::roundToInt (threshold - floor)) + " dB above the noise floor" : juce::String())
+                                      : juce::String();
+    display.setReadout (readout);
+
+    if (rack != nullptr)
+    {
+        // The rack's screen shows the same chip and readout.
+        auto& rd = rack->getDisplay();
+        rd.setReadout (readout);
+
+        if (listening)
+            rd.setChip ("Listening to the key" + dot() + keyButton.getButtonText(), false);
+        else if (block.isLearningFrozen() && smart && ! following)
+            rd.setChip ("Learning frozen" + dot() + "tuner open", false, "Learning freezes while the tuner is open, so tuning notes aren't taken for noise");
+        else if (block.getKeyInfo().isNotEmpty() && ! following)
+            rd.setChip (block.getKeyInfo(), true);
+        else
+            rd.setChip ({}, false);
+    }
 
     // The transfer curve, from the engine's own maths.
     GateTransfer::Curve curve;
@@ -604,6 +676,12 @@ void StudioGateStage::refresh()
     updateControls();
     updateDisplay();
     display.refresh();
+
+    if (look == Look::rack)
+    {
+        rack->update();
+        rack->getDisplay().refresh();
+    }
 
     // The GR meter (live, on the UI timer).
     const auto gr = block.isEnabled() ? juce::jlimit (0.0f, 90.0f, block.getGainReductionDb()) : 0.0f;
@@ -686,6 +764,12 @@ void StudioGateStage::layoutRow (juce::Rectangle<int> area, int& bottom)
 
 void StudioGateStage::resized()
 {
+    if (rack != nullptr)
+        rack->setBounds (getLocalBounds());
+
+    if (look == Look::rack)
+        return;
+
     const auto area = getLocalBounds().withTrimmedTop (padTop).withTrimmedBottom (padBottom).reduced (padX, 0);
     auto rowBottom = area.getY();
     layoutRow (area, rowBottom);
@@ -758,6 +842,9 @@ void StudioGateStage::resized()
 void StudioGateStage::paint (juce::Graphics& g)
 {
     using theme::paint::text;
+
+    if (look == Look::rack)
+        return;   // the Rack paints itself
 
     // The mode row's lines and the Key label.
     g.setColour (juce::Colour (divider));

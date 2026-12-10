@@ -14,6 +14,7 @@
 #include "session/ShowSession.h"
 #include "ui/BlockPanel.h"
 #include "ui/PedalGateStage.h"
+#include "ui/StudioGateRack.h"
 #include "ui/StudioGateStage.h"
 #include "ui/theme/EncoreFxTheme.h"
 #include "ui/theme/FocusRings.h"
@@ -417,6 +418,169 @@ public:
             expectEquals (x4Stage->getKnobGroupBounds().translated (origin.x, origin.y).toString(), juce::Rectangle<int> (279, 471, 600, 116).toString());
             x4Panel.setBounds (266, 236, 886, 544);
             x4Panel.refresh();
+        }
+
+        //======================================================================
+        beginTest ("The X4, look Rack (board X4Rack, fx-x4-rack-on): the Look switch, kept on this computer");
+        bool lookDisplay = true;
+        x4Owner.reset();
+        x4Owner = std::make_unique<BlockPanel> (*x4);
+        auto& rackPanel = *x4Owner;
+        window.addAndMakeVisible (rackPanel);
+        rackPanel.setFxUnit (session, 5, library, [&] { return lookDisplay; }, [&] (bool d) { lookDisplay = d; });
+        rackPanel.setBounds (266, 236, 886, 544);
+        auto* rStage = rackPanel.getStudioGateStage();
+        expect (rStage != nullptr && rackPanel.getLookButton (true) != nullptr);
+
+        if (rStage == nullptr || rackPanel.getLookButton (true) == nullptr)
+            return;
+
+        rackPanel.getLookButton (true)->triggerClick();
+        juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+        expect (! lookDisplay, "Rack kept on this computer");
+        expect (rStage->getLook() == StudioGateStage::Look::rack && rStage->getRack()->isVisible());
+        expect (rackPanel.getLookButton (true)->getToggleState() && ! rackPanel.getLookButton (false)->getToggleState());
+        expect (x4->isDisplayActive(), "the rack's screen takes the feed");
+        auto& rack = *rStage->getRack();
+        rack.getDisplay().setFramesForTests (x4BoardFrames());
+        rackPanel.refresh();
+
+        const auto compareRack = [&] (const juce::Image& t, const juce::String& name, juce::Rectangle<int> area, double limit)
+        {
+            const auto drawn = rackPanel.createComponentSnapshot (area - rackPanel.getPosition(), false, 1.0f);
+            writeSnapshot (drawn, name);
+
+            if (t.isValid())
+            {
+                const auto mean = meanDiffAt (t, area, drawn);
+                logMessage (name + ": mean difference " + juce::String (mean, 2));
+                expectLessThan (mean, limit, name);
+            }
+        };
+
+        {
+            expectWithinAbsoluteError (rack.getScale(), 1.0f, 1.0e-4f);
+            expectEquals ((rack.getFaceBounds().toNearestInt() + inWindow (rack).getPosition()).toString(), juce::Rectangle<int> (277, 281, 864, 477).toString());
+            const auto t = gateTarget ("fx-x4-rack-on");
+            compareRack (t, "fx-x4-rack-on-face", { 277, 281, 864, 477 }, 8.0);
+            compareRack (t, "fx-x4-rack-on-header", { 267, 237, 884, 25 }, 8.0);
+        }
+
+        beginTest ("The X4's Rack looks against their targets");
+        {
+            struct Case
+            {
+                const char* target;
+                std::map<juce::String, float> params;
+                float floorDb;
+                std::vector<GateDisplay::Frame> frames;
+                std::function<void()> extra;
+                bool on = true;
+            };
+
+            const auto reset = [&]
+            {
+                for (auto& p : x4->getParameters())
+                    p->setValue (p->getSpec().defaultValue);
+
+                x4->setEnabled (true);
+                rack.setPage (StudioGateStage::Rack::Page::main);
+                rack.setTransferShown (true);
+            };
+
+            const std::vector<Case> cases {
+                { "fx-x4-rack-expander", { { "mode", 1.0f }, { "ratio", 2.0f }, { "threshold", -55.0f }, { "range", -20.0f } }, -78.0f,
+                  x4BoardFrames ("exp", -55.0, 6.0, 20.0, 0.5, 80.0, -20.0, 2.0), {} },
+                { "fx-x4-rack-smart", { { "mode", 3.0f }, { "smartOffset", 12.0f }, { "release", 60.485043f }, { "attack", 0.3f }, { "ratio", 2.0f } }, -78.0f,
+                  x4BoardFrames ("gate", -66.0, 6.0, 20.0, 0.3, 60.485043, -90.0, 2.0), {} },
+                { "fx-x4-rack-smart-expander", { { "mode", 3.0f }, { "smartOffset", 6.0f }, { "release", 182.92203f }, { "smartCurve", 1.0f },
+                                                  { "range", -15.0f }, { "key", 0.0f }, { "attack", 0.3f }, { "ratio", 2.0f } }, -60.0f,
+                  x4BoardFrames ("exp", -54.0, 6.0, 20.0, 0.3, 182.92203, -15.0, 2.0, false), {} },
+                { "fx-x4-rack-key-page", { { "keyHp", 120.0f } }, -78.0f, x4BoardFrames(), [&] { rack.setPage (StudioGateStage::Rack::Page::key); } },
+                { "fx-x4-rack-transfer-off", {}, -78.0f, x4BoardFrames(), [&] { rack.setTransferShown (false); } },
+                { "fx-x4-rack-lookahead", { { "lookahead", 1.0f } }, -78.0f, x4BoardFrames(), {} },
+                { "fx-x4-rack-listen", {}, -78.0f, x4BoardFrames(), [&] { rack.getListenKey().setState (juce::Button::buttonDown); } },
+                { "fx-x4-rack-focus-encoder", {}, -78.0f, x4BoardFrames(), [&] { kit::clickFocus::take (rack.getEncoder (4)); } },
+                { "fx-x4-rack-focus-threshold", {}, -78.0f, x4BoardFrames(), [&] { kit::clickFocus::take (rack.getThreshold()); } },
+                { "fx-x4-rack-turn", { { "release", 240.0f } }, -78.0f, x4BoardFrames ("gate", -60.0, 6.0, 20.0, 0.5, 240.0), [&] { rack.getEncoder (4).onDragging (true); } },
+                { "fx-x4-rack-off", {}, -78.0f, x4BoardFrames ("gate", -60.0, 6.0, 20.0, 0.5, 80.0, 0.0), {}, false },
+            };
+
+            for (const auto& c : cases)
+            {
+                reset();
+
+                for (const auto& [id, v] : c.params)
+                    x4->findParameter (id)->setValue (v);
+
+                x4->setLearnedFloorDb (c.floorDb);
+                x4->setEnabled (c.on);
+                rack.getDisplay().setFramesForTests (c.frames);
+                rackPanel.refresh();
+
+                if (c.extra != nullptr)
+                    c.extra();
+
+                rackPanel.refresh();
+                compareRack (gateTarget (c.target), juce::String (c.target) + "-face", { 277, 281, 864, 477 }, 8.0);
+
+                if (kit::clickFocus::holder() != nullptr)
+                    kit::clickFocus::release (*kit::clickFocus::holder());
+
+                rack.getListenKey().setState (juce::Button::buttonNormal);
+                rack.getEncoder (4).onDragging (false);
+                expect (! x4->isKeyListening());
+            }
+
+            reset();
+            x4->setLearnedFloorDb (-78.0f);
+            rack.getDisplay().setFramesForTests (x4BoardFrames());
+            rackPanel.refresh();
+        }
+
+        beginTest ("The Rack's keys and encoders edit the same parameters; its words");
+        {
+            rack.getModeKey (2).triggerClick();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            expectEquals (juce::roundToInt (x4->findParameter ("mode")->getValue()), 2, "DUCKER");
+            rack.getModeKey (0).triggerClick();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            rack.getEncoder (0).onChange (0.5f);
+            expectWithinAbsoluteError (x4->findParameter ("range")->getValue(), -45.0f, 0.5f);
+            rack.getEncoder (0).onReset();
+            expectWithinAbsoluteError (x4->findParameter ("range")->getValue(), -90.0f, 1.0e-3f);
+            expect (rack.getEncoder (1).isGreyed() && rack.getEncoder (1).numLit() == 0, "Ratio greyed outside Expander: its ring unlit");
+            expect (! rack.getEncoder (5).isGreyed(), "HYST live (correction 2)");
+            rack.getPageKey (StudioGateStage::Rack::Page::key).triggerClick();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            expectEquals (rack.encoderParameter (0), juce::String ("keyHp"));
+            expect (rack.cellText (3).second == "OFF" && rack.getEncoder (3).isGreyed(), "LOOK-AHEAD OFF until switched on");
+            rack.getEncoder (4).onChange (1.0f);
+            expectEquals (juce::roundToInt (x4->findParameter ("detector")->getValue()), 1, "DETECTOR to RMS");
+            rack.getDetectorKey (0).triggerClick();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            expectEquals (juce::roundToInt (x4->findParameter ("detector")->getValue()), 0, "PEAK");
+            rack.getPageKey (StudioGateStage::Rack::Page::main).triggerClick();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            rack.getOnKey().triggerClick();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            expect (! x4->isEnabled(), "ON turns it off");
+            rack.getOnKey().triggerClick();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            expect (x4->isEnabled());
+            expect (! rack.getModeKey (0).getWantsKeyboardFocus() && ! rack.getOnKey().getWantsKeyboardFocus(), "keys are mouse only");
+        }
+
+        beginTest ("The smallest window: the rack scales to fit the stage (as the S2, Adrian 10 Dec)");
+        {
+            rackPanel.setBounds (266, 236, 626, 364);
+            rackPanel.refresh();
+            logMessage ("rack small: scale " + juce::String (rack.getScale(), 3));
+            expectWithinAbsoluteError (rack.getScale(), juce::jmin ((626.0f - 2.0f - 20.0f) / 864.0f, (364.0f - 26.0f - 18.0f) / 477.0f), 0.01f);
+            rackPanel.setBounds (266, 236, 886, 544);
+            rackPanel.getLookButton (false)->triggerClick();
+            juce::MessageManager::getInstance()->runDispatchLoopUntil (20);
+            expect (lookDisplay && rStage->getLook() == StudioGateStage::Look::display, "back to Display");
         }
 
         x4Owner.reset();

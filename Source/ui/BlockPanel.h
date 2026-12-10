@@ -100,6 +100,7 @@ public:
     juce::TextButton* getAButton() noexcept { return fx != nullptr ? &aButton : nullptr; }
     juce::TextButton* getBButton() noexcept { return fx != nullptr ? &bButton : nullptr; }
     juce::TextButton* getCurveButton() noexcept { return pedalEq != nullptr || pedalGate != nullptr ? &curveButton : nullptr; }
+    juce::TextButton* getLookButton (bool rack) noexcept { return studioGate != nullptr ? (rack ? &lookRackButton : &lookDisplayButton) : nullptr; }
 
     /** The preset menu as it would open now, and its highlighted item (tests). */
     juce::PopupMenu buildPresetMenu (int& highlightId);
@@ -194,6 +195,7 @@ private:
     std::unique_ptr<StudioGateStage> studioGate; // the X4's Display look
     std::unique_ptr<FxContext> fx;
     juce::TextButton presetButton, aButton, bButton, curveButton;
+    juce::TextButton lookDisplayButton, lookRackButton;   // the X4's Look: Display | Rack
     juce::String shownPresetText, shownChip;
     juce::Rectangle<int> cpuArea;            // the FX header's CPU text (drawn here, not by the pane)
     int separatorXPos = 0;

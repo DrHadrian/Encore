@@ -54,7 +54,8 @@ public:
     void setPedalEqCurveShown (bool shown);
 
     /** An FX Unit's view in its block header, per computer: the G7's Curve,
-        the S2's Display (U2, README §6, Proposed). On until changed. */
+        the S2's Display (U2, README §6, Proposed), the X4's Look (on =
+        Display, off = Rack). On until changed. */
     bool getFxViewShown (const juce::String& typeId) const;
     void setFxViewShown (const juce::String& typeId, bool shown);
 

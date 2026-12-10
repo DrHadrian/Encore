@@ -487,6 +487,8 @@ target_sources(EncoreUi PRIVATE
     Source/ui/GateDisplay.h
     Source/ui/PedalGateStage.cpp
     Source/ui/StudioGateStage.cpp
+    Source/ui/StudioGateRack.cpp
+    Source/ui/StudioGateRack.h
     Source/ui/StudioGateStage.h
     Source/ui/GateTransfer.cpp
     Source/ui/GateTransfer.h
