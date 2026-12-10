@@ -5,6 +5,8 @@
 
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include "ui/kit/Chip.h"
+
 #include <array>
 
 #include "engine/core/Block.h"
@@ -110,6 +112,10 @@ public:
     void showExpressionMenu (const juce::String& paramId, juce::Component& target);
     void showKeyMenu (juce::Component& target);   // the X4's key
 
+    /** Whether the patch's blocks add more latency than this computer's limit
+        (the X4's Look-ahead chip turns amber). */
+    std::function<bool()> isLatencyOverLimit;
+
     /** This computer's audio inputs for the X4's key menu: the name the show
         stores, and the device's channel name ("Mic/Inst"; "" = none). */
     std::function<std::vector<std::pair<juce::String, juce::String>>()> getAudioInputs;
@@ -182,7 +188,16 @@ private:
     void showABMenu (juce::Component& target);
     void updateFxHeader();
     void layOutFxHeader (juce::Rectangle<int> header);
-    juce::String fxChip() const;
+    /** The FX header's chips after its label: NOT HERE or OFF; the X4's Look-ahead
+        (amber over this computer's limit); a gate's link problem ("Link: leader off"). */
+    struct HeaderChip
+    {
+        juce::String text, tooltip;
+        kit::ChipStyle style = kit::ChipStyle::amber;
+        bool operator== (const HeaderChip&) const = default;
+    };
+    std::vector<HeaderChip> fxChips() const;
+    float fxChipsWidth() const;
     bool isFxUnit() const noexcept;
 
     void setLoading (bool isLoading);
@@ -203,10 +218,11 @@ private:
     std::unique_ptr<FxContext> fx;
     juce::TextButton presetButton, aButton, bButton, curveButton;
     juce::TextButton lookDisplayButton, lookRackButton;   // the X4's Look: Display | Rack
-    juce::String shownPresetText, shownChip;
+    juce::String shownPresetText;
+    std::vector<HeaderChip> shownChips;
     juce::Rectangle<int> cpuArea;            // the FX header's CPU text (drawn here, not by the pane)
     int separatorXPos = 0;
-    juce::Rectangle<int> chipArea;   // the FX header's NOT HERE / OFF chip (its tooltip)
+    std::vector<juce::Rectangle<int>> chipAreas;   // the FX header's chips (their tooltips)
     bool shownB = false;
     std::unique_ptr<CabColumn> cabColumn;
     float gearScale = 1.0f;

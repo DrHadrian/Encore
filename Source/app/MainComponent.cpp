@@ -808,6 +808,7 @@ void MainComponent::showSelectedBlock()
             };
         }
         blockPanel->getExpressionPedal = [this, index] (const juce::String& id) { return session->getExpressionPedal (index, id); };
+        blockPanel->isLatencyOverLimit = [this] { return isBlockLatencyOverLimit(); };
         blockPanel->getAudioInputs = [this]
         {
             // This computer's inputs by the names the show uses, with the device's channel names (the X4's key menu).

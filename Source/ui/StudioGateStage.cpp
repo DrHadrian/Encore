@@ -406,7 +406,9 @@ int StudioGateStage::modeIndex() const
 
 bool StudioGateStage::isFollowing() const
 {
-    return block.getLinkState() == GateBlock::LinkState::following;
+    // Linked: following its leader, or on its own while the leader is off (the board keeps the follower's look then).
+    const auto state = block.getLinkState();
+    return state == GateBlock::LinkState::following || state == GateBlock::LinkState::leaderOff;
 }
 
 juce::String StudioGateStage::whyNot (const juce::String& control) const

@@ -65,6 +65,7 @@ private:
     void setParameter (const juce::String& id, float value);
     void updateDisplay();
     float thresholdDb() const;
+    bool isLinked() const;
 
     PedalGateBlock& block;
     GateDisplay display { GateDisplay::Style::pedal };

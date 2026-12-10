@@ -147,9 +147,16 @@ void PedalGateStage::resized()
         display.setBounds (area.getX() + (area.getWidth() - wellW) / 2, faceTop - gate::s2DisplayGap - wellH, wellW, wellH);
 }
 
+bool PedalGateStage::isLinked() const
+{
+    // Following its leader, or on its own while the leader is off (fx-s2-leader-off keeps the follower's look).
+    const auto state = block.getLinkState();
+    return state == GateBlock::LinkState::following || state == GateBlock::LinkState::leaderOff;
+}
+
 float PedalGateStage::thresholdDb() const
 {
-    if (block.getLinkState() == GateBlock::LinkState::following && getLeader != nullptr)
+    if (isLinked() && getLeader != nullptr)
         if (const auto* leader = getLeader())
             return thresholdOf (*leader);
 
@@ -161,7 +168,7 @@ void PedalGateStage::updateDisplay()
     const auto floor = block.getLearnedFloorDb();
     const auto knob = knobValue (block, "threshold");
     const auto threshold = thresholdDb();
-    const auto following = block.getLinkState() == GateBlock::LinkState::following;
+    const auto following = isLinked();
     const auto leaderName = getLeaderName != nullptr ? getLeaderName() : juce::String();
     const auto frozen = block.isLearningFrozen();
 
@@ -207,7 +214,7 @@ void PedalGateStage::refresh()
     s.soft = knobValue (block, "soft") >= 0.5f;
     s.on = block.isEnabled();
     s.open = block.isOpen();
-    s.thresholdDimmed = block.getLinkState() == GateBlock::LinkState::following;
+    s.thresholdDimmed = isLinked();
     s.leaderName = getLeaderName != nullptr ? getLeaderName() : juce::String();
 
     // A knob being dragged keeps the value under the finger.

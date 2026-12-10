@@ -1220,7 +1220,10 @@ void BlockPanel::refresh()
         pedalGate->refresh();
 
     if (studioGate != nullptr)
+    {
+        studioGate->setLookAheadOverLimit (isLatencyOverLimit != nullptr && isLatencyOverLimit());
         studioGate->refresh();
+    }
 
     if (fx != nullptr)
         updateFxHeader();
@@ -1616,13 +1619,59 @@ void BlockPanel::showPresetMenu()
         fxPresets::showMenu (presetButton, presetTarget());
 }
 
-juce::String BlockPanel::fxChip() const
+std::vector<BlockPanel::HeaderChip> BlockPanel::fxChips() const
 {
+    std::vector<HeaderChip> chips;
+
     // NOT HERE: the show's capture isn't on this computer. OFF: asleep.
     if (block.getFileSlot() != nullptr && block.getRequestedFile().isNotEmpty() && block.getLoadedFile() == juce::File() && ! loading)
-        return "NOT HERE";
+        chips.push_back ({ "NOT HERE", "Capture not on this computer: DSP only", kit::ChipStyle::amber });
+    else if (! block.isEnabled())
+        chips.push_back ({ "OFF", "This block is off (asleep): it passes the signal through and uses no CPU", kit::ChipStyle::off });
 
-    return block.isEnabled() ? juce::String() : juce::String ("OFF");
+    if (const auto* gate = dynamic_cast<const GateBlock*> (&block))
+    {
+        // The X4's look-ahead: the latency it adds, amber only over this computer's limit (README §5).
+        if (auto* x4 = dynamic_cast<StudioGateBlock*> (const_cast<Block*> (&block));
+            x4 != nullptr && block.isEnabled() && gate->getLinkState() != GateBlock::LinkState::following
+            && gate->getLinkState() != GateBlock::LinkState::leaderOff
+            && x4->findParameter ("lookahead")->getValue() >= 0.5f)
+        {
+            const auto over = isLatencyOverLimit != nullptr && isLatencyOverLimit();
+            chips.push_back ({ "Look-ahead" + middot() + StudioGateStage::valueText (*x4->findParameter ("lookaheadTime"), x4->findParameter ("lookaheadTime")->getValue()),
+                               over ? juce::String (juce::CharPointer_UTF8 ("Look-ahead adds this much latency, and this patch is now over the limit on this computer (Settings \xe2\x80\xba Audio)"))
+                                    : juce::String ("Look-ahead adds this much latency; amber only when the patch goes over the limit"),
+                               over ? kit::ChipStyle::amber : kit::ChipStyle::off });
+        }
+
+        // A link problem, in the code's words (README §5).
+        if (const auto info = gate->getLinkInfo(); info.isNotEmpty())
+        {
+            auto tip = info;
+
+            if (gate->getLinkState() == GateBlock::LinkState::leaderOff && fx != nullptr)
+            {
+                const auto* patch = fx->session.getPatch (fx->session.getActivePatchId());
+                const auto leaderId = fx->session.getBlockRef (fx->blockIndex, "linkTo");
+                const auto leader = patch != nullptr && leaderId.isNotEmpty() ? blockNames::nameOf (*patch, leaderId) : juce::String ("The leader");
+                tip = leader + " is off, so this gate uses its own detector with the last shared Threshold.";
+            }
+
+            chips.push_back ({ info, tip, kit::ChipStyle::amber });
+        }
+    }
+
+    return chips;
+}
+
+float BlockPanel::fxChipsWidth() const
+{
+    float w = 0.0f;
+
+    for (const auto& c : shownChips)
+        w += std::ceil (kit::chipWidth (c.text)) + (float) fxChipGap;
+
+    return w;
 }
 
 void BlockPanel::updateFxHeader()
@@ -1632,7 +1681,7 @@ void BlockPanel::updateFxHeader()
 
     const auto text = fxPresets::buttonText (fx->session, fx->blockIndex, block);
     const auto b = fx->session.isBPlaying (fx->blockIndex);
-    const auto chip = fxChip();
+    const auto chips = fxChips();
 
     if (text != shownPresetText)
     {
@@ -1649,10 +1698,10 @@ void BlockPanel::updateFxHeader()
         bButton.setToggleState (b, juce::dontSendNotification);
     }
 
-    if (chip != shownChip)
+    if (chips != shownChips)
     {
-        shownChip = chip;
-        resized();   // the label makes room for the chip
+        shownChips = chips;
+        resized();   // the label makes room for the chips
         repaint (getHeaderBounds());
     }
 }
@@ -1705,7 +1754,7 @@ void BlockPanel::layOutFxHeader (juce::Rectangle<int> header)
 
     // The label (and its chip) stop before the Preset button; a long one at
     // 330 px, with "…" (fx-g7-long-names).
-    const auto chipRoom = shownChip.isEmpty() ? 0 : (int) std::ceil (kit::chipWidth (shownChip)) + fxChipGap;
+    const auto chipRoom = (int) fxChipsWidth();
     const auto labelLeft = getHeaderBounds().getX() + size::paneHeaderPadL + size::headerDot + size::rowGap;
     const auto labelRight = juce::jmin (presetButton.getX() - fxHeaderGap - chipRoom, labelLeft + fxLabelMaxW);
     setHeaderRightInset (getHeaderBounds().getRight() - size::paneHeaderPadR - labelRight);
@@ -1728,21 +1777,25 @@ void BlockPanel::paintOverChildren (juce::Graphics& g)
     if (shownCpu.isNotEmpty())
         paint::text (g, shownCpu, cpuArea.toFloat(), type::paneHeaderNote, colour::textMuted, juce::Justification::centredRight);
 
-    // NOT HERE / OFF, 10 px after the label (which the pane draws).
-    if (shownChip.isNotEmpty())
+    // The chips (NOT HERE / OFF, Look-ahead, a link problem), 10 px after the label (which the pane draws).
+    chipAreas.clear();
+
+    if (! shownChips.empty())
     {
         const auto labelLeft = (float) (header.getX() + size::paneHeaderPadL + size::headerDot + size::rowGap);
-        const auto chipW = kit::chipWidth (shownChip);
-        const auto labelRoom = juce::jmin ((float) (presetButton.getX() - fxHeaderGap) - labelLeft - chipW - (float) fxChipGap, (float) fxLabelMaxW);
+        const auto chipsW = fxChipsWidth();
+        const auto labelRoom = juce::jmin ((float) (presetButton.getX() - fxHeaderGap) - labelLeft - chipsW, (float) fxLabelMaxW);
         const auto labelW = juce::jmin (textWidth (font (type::paneHeader), paint::caps (type::paneHeader, headerLabel())), labelRoom);
-        const auto chip = juce::Rectangle<float> (labelLeft + labelW + (float) fxChipGap, (float) header.getCentreY() - (float) fxChipH / 2.0f,
-                                                  chipW, (float) fxChipH);
-        kit::paintChip (g, chip, shownChip, shownChip == "OFF" ? kit::ChipStyle::off : kit::ChipStyle::amber);
-        chipArea = chip.getSmallestIntegerContainer();
-    }
-    else
-    {
-        chipArea = {};
+        auto x = labelLeft + labelW + (float) fxChipGap;
+
+        for (const auto& c : shownChips)
+        {
+            const auto chipW = kit::chipWidth (c.text);
+            const auto chip = juce::Rectangle<float> (x, (float) header.getCentreY() - (float) fxChipH / 2.0f, chipW, (float) fxChipH);
+            kit::paintChip (g, chip, c.text, c.style);
+            chipAreas.push_back (chip.getSmallestIntegerContainer());
+            x += std::ceil (chipW) + (float) fxChipGap;
+        }
     }
 }
 
@@ -1758,9 +1811,9 @@ juce::String BlockPanel::getTooltip()
 
     const auto mouse = getMouseXYRelative();
 
-    if (chipArea.contains (mouse))
-        return shownChip == "OFF" ? juce::String ("This block is off (asleep): it passes the signal through and uses no CPU")
-                                  : juce::String ("Capture not on this computer: DSP only");
+    for (size_t i = 0; i < chipAreas.size() && i < shownChips.size(); ++i)
+        if (chipAreas[i].contains (mouse))
+            return shownChips[i].tooltip;
 
     // The label: from the dot to the Preset button.
     const auto header = getHeaderBounds();

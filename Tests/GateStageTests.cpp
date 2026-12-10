@@ -621,6 +621,83 @@ public:
             pumpUntil (engine, [&] { return ! session.isBuilding(); });
         }
 
+        beginTest ("The header's chips: Look-ahead (amber over this computer's limit), Link: leader off (README §5)");
+        {
+            auto* gate = dynamic_cast<StudioGateBlock*> (engine.getChain()->getBlocks()[5].get());
+            expect (gate != nullptr);
+
+            if (gate != nullptr)
+            {
+                gate->findParameter ("lookahead")->setValue (1.0f);
+                bool over = false;
+                juce::Component frame;
+                frame.setBounds (0, 0, 1440, 900);
+                auto hp = std::make_unique<BlockPanel> (*gate);
+                frame.addAndMakeVisible (*hp);
+                hp->isLatencyOverLimit = [&] { return over; };
+                hp->setFxUnit (session, 5, library, [] { return true; }, [] (bool) {});
+                hp->setBounds (266, 236, 886, 544);
+                hp->refresh();
+
+                const auto header = [&] (const char* target, const juce::String& name)
+                {
+                    const auto drawn = hp->createComponentSnapshot ({ 1, 1, 330, 25 }, false, 1.0f);
+                    writeSnapshot (drawn, name);
+                    const auto t = gateTarget (target);
+
+                    if (t.isValid())
+                    {
+                        const auto mean = meanDiffAt (t, { 267, 237, 330, 25 }, drawn);
+                        logMessage (name + ": mean difference " + juce::String (mean, 2));
+                        expectLessThan (mean, 8.0, name);
+                    }
+                };
+
+                header ("fx-x4-display-lookahead", "fx-x4-display-lookahead-header");
+                over = true;
+                hp->refresh();
+                header ("fx-x4-display-lookahead-over", "fx-x4-display-lookahead-over-header");
+                gate->findParameter ("lookahead")->setValue (0.0f);
+                hp.reset();
+            }
+
+            // Link the X4 to the S2 before it, then switch the S2 off: the X4 runs on its own.
+            expect (session.linkGate (5, session.getBlockId (4)));
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+            playOneBlock (engine);
+            engine.getChain()->getBlocks()[4]->setEnabled (false);
+
+            for (int i = 0; i < 40; ++i)   // past the bypass's 10 ms crossfade: asleep
+                playOneBlock (engine);
+
+            if (auto* follower = dynamic_cast<StudioGateBlock*> (engine.getChain()->getBlocks()[5].get()))
+            {
+                expect (follower->getLinkState() == GateBlock::LinkState::leaderOff, "the leader is off");
+                juce::Component frame;
+                frame.setBounds (0, 0, 1440, 900);
+                BlockPanel lp (*follower);
+                frame.addAndMakeVisible (lp);
+                lp.setFxUnit (session, 5, library, [] { return true; }, [] (bool) {});
+                lp.setBounds (266, 236, 886, 544);
+                lp.refresh();
+                const auto drawn = lp.createComponentSnapshot ({ 1, 1, 330, 25 }, false, 1.0f);
+                writeSnapshot (drawn, "fx-x4-display-leader-off-header");
+
+                if (const auto t = gateTarget ("fx-x4-display-leader-off"); t.isValid())
+                {
+                    const auto mean = meanDiffAt (t, { 267, 237, 330, 25 }, drawn);
+                    logMessage ("fx-x4-display-leader-off header: mean difference " + juce::String (mean, 2));
+                    expectLessThan (mean, 8.0, "Link: leader off in the header");
+                }
+
+                expect (lp.getStudioGateStage()->getKeyButton().getButtonText().startsWith ("From "), "a follower's key: from its leader");
+            }
+
+            engine.getChain()->getBlocks()[4]->setEnabled (true);
+            expect (session.linkGate (5, {}));
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+        }
+
         engine.audioDeviceStopped();
     }
 };
