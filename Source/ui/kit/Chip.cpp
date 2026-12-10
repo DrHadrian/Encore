@@ -48,6 +48,42 @@ void paintChip (juce::Graphics& g, juce::Rectangle<float> bounds, const juce::St
     paint::text (g, text, r, type::tagChip, ink, juce::Justification::centred);
 }
 
+namespace
+{
+    constexpr float markPadX = 5.0f, markIcon = 10.0f, markGap = 3.0f;
+
+    /** The board's link icon (24 x 24, stroked 2.6, round caps) in a colour. */
+    std::unique_ptr<juce::Drawable> linkIcon (juce::Colour ink)
+    {
+        const auto hex = "#" + ink.toDisplayString (false);
+        return juce::Drawable::createFromSVGString ((
+            "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"24\" height=\"24\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"" + hex
+            + "\" stroke-width=\"2.6\" stroke-linecap=\"round\"><path d=\"M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1\"/>"
+              "<path d=\"M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1\"/></svg>"));
+    }
+}
+
+float linkMarkWidth (const juce::String& number)
+{
+    return markPadX + markIcon + markGap + textWidth (font (type::tagChip), number) + markPadX;
+}
+
+void paintLinkMark (juce::Graphics& g, juce::Point<float> at, const juce::String& number, bool amber)
+{
+    juce::uint32 fill = 0, ink = 0;
+    coloursFor (amber ? ChipStyle::amber : ChipStyle::exp, fill, ink);
+    const auto r = juce::Rectangle<float> (at.x, at.y, linkMarkWidth (number), (float) size::tagChipH);
+    g.setColour (juce::Colour (0xff0A0A0B));
+    g.fillRoundedRectangle (r.expanded (1.0f), (float) size::tagChipRadius + 1.0f);
+    g.setColour (paint::c (fill));
+    g.fillRoundedRectangle (r, (float) size::tagChipRadius);
+
+    const auto icon = juce::Rectangle<float> (r.getX() + markPadX, r.getCentreY() - markIcon * 0.5f, markIcon, markIcon);
+    if (const auto drawable = linkIcon (paint::c (ink)))
+        drawable->drawWithin (g, icon, juce::RectanglePlacement::centred, 1.0f);
+    paint::text (g, number, r.withTrimmedLeft (markPadX + markIcon + markGap), type::tagChip, ink, juce::Justification::centredLeft);
+}
+
 Chip::Chip (ChipStyle s) : style (s)
 {
     setInterceptsMouseClicks (false, false);

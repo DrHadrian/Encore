@@ -18,6 +18,12 @@ float chipWidth (const juce::String& text);
 /** Draws a chip in bounds (its height is the chip's; text centred). */
 void paintChip (juce::Graphics&, juce::Rectangle<float> bounds, const juce::String& text, ChipStyle);
 
+/** A gates' link mark (U2, GateParts): a chip with the 10 px link icon and the
+    link's number, blue (#1B2C45 / #7FC4FF) or amber while the leader is off, ringed
+    1 px #0A0A0B. Its width for a number, and drawn with its top-left at `at`. */
+float linkMarkWidth (const juce::String& number);
+void paintLinkMark (juce::Graphics&, juce::Point<float> at, const juce::String& number, bool amber);
+
 /** A chip as a component (sizes itself to the text with setText). */
 class Chip final : public juce::Component
 {
