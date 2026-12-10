@@ -136,6 +136,30 @@ namespace gate
 }
 
 //==============================================================================
+// The Display look's knob (kit::TickKnob; the X4's knob row, board X4Edit): a 66 px column, the 44 px
+// knob (11 ticks, viewBox 64: radius 25 to 30, 1 px, the ends and the top 1.6), the 28 px cap turned
+// as a whole (its gradient and drop shadow turn with it), the pointer 2 x 10 from 2 px below its top.
+namespace tickKnob
+{
+    namespace colour
+    {
+        constexpr juce::uint32 tick      = 0xff6E6E75;
+        constexpr juce::uint32 capLight  = 0xff4A4A4F;   // radial from 40 % / 30 % of the cap ...
+        constexpr juce::uint32 capDark   = 0xff2A2A2E;   // ... to its farthest corner
+        constexpr juce::uint32 capRing   = 0xff0A0A0B;   // 1 px round the cap
+        constexpr juce::uint32 capShadow = 0x99000000;   // 0 2 px, blur 3
+        constexpr juce::uint32 pointer   = 0xffE8E8EB;
+        constexpr juce::uint32 label     = 0xffC4C4C9;
+        constexpr juce::uint32 value     = 0xffF2F2F4;
+        constexpr juce::uint32 hover     = 0x0FFFFFFF;   // the knob's circle 6 % lighter
+    }
+    constexpr float cap = 28.0f, pointerW = 2.0f, pointerH = 10.0f, pointerTop = 2.0f;
+    constexpr float tickInner = 25.0f, tickOuter = 30.0f, tickBox = 64.0f;
+    constexpr float greyedAlpha = 0.4f;   // a control that doesn't apply now (README §1)
+    constexpr float dragTravelPx = 250.0f;
+}
+
+//==============================================================================
 // S2 (Pedal Gate). Art: Resources/ui/fx/s2/ at 4x of the face's 160 x 210 px (the G7's body and treadle).
 namespace s2
 {
