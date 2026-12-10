@@ -31,8 +31,15 @@ namespace
 
     constexpr Look pedalLook  { 0.45f, 0.16f, 1.5f, 1.4f, 6.0f, 4.0f, 5.0f, 11.0f, 9.0f,  6.0f, 4.0f, 9.5f, 3.0f, 26.0f, 9.5f,  6.0f, 22.0f, 8.0f, 20.0f };
     constexpr Look studioLook { 0.42f, 0.15f, 1.6f, 1.6f, 7.0f, 5.0f, 6.0f, 12.0f, 9.5f,  8.0f, 5.0f, 10.0f, 4.0f, 8.0f, 10.0f,  8.0f, 24.0f, 8.0f, 24.0f };
+    // The rack's screen (X4Rack): no legend, the scale on the right edge, labels 52 px in, chips at 30.
+    constexpr Look rackLook   { 0.42f, 0.15f, 1.6f, 1.6f, 7.0f, 5.0f, 6.0f, 13.0f, 9.5f,  0.0f, 0.0f, 10.0f, 0.0f, 52.0f, 10.0f,  8.0f, 30.0f, 8.0f, 30.0f };
 
-    const Look& lookFor (GateDisplay::Style s) { return s == GateDisplay::Style::pedal ? pedalLook : studioLook; }
+    const Look& lookFor (GateDisplay::Style s)
+    {
+        return s == GateDisplay::Style::pedal ? pedalLook : s == GateDisplay::Style::rack ? rackLook : studioLook;
+    }
+
+    bool isStudioLike (GateDisplay::Style s) { return s != GateDisplay::Style::pedal; }
 
     juce::Font numFont (float px)
     {
@@ -63,13 +70,14 @@ namespace
         g.fillPath (dashed);
     }
 
-    /** A label with the display's dark backing (#0E0E10 at 85 %), its right edge at `right`. */
-    void backedText (juce::Graphics& g, const juce::String& text, float right, float top, float px, float pad, juce::Colour ink)
+    /** A label with the display's dark backing (#0E0E10 at 85 %; the rack's screen #08090A), its right edge at `right`. */
+    void backedText (juce::Graphics& g, const juce::String& text, float right, float top, float px, float pad, juce::Colour ink,
+                     juce::uint32 backing = gate::colour::legendFill)
     {
         const auto font = numFont (px);
         const auto w = theme::textWidth (font, text) + 2.0f * pad;
         const auto box = juce::Rectangle<float> (right - w, top, w, lineHeight (px));
-        g.setColour (juce::Colour (gate::colour::legendFill));
+        g.setColour (juce::Colour (backing));
         g.fillRect (box);
         g.setColour (ink);
         g.setFont (font);
@@ -173,7 +181,7 @@ GateDisplay::GateDisplay (Style s) : style (s)
     setOpaque (false);
     setTitle ("Gate display");
 
-    if (style == Style::studio)
+    if (isStudioLike (style))
     {
         thresholdLine = std::make_unique<ThresholdLine> (*this);
         addAndMakeVisible (*thresholdLine);
@@ -227,6 +235,15 @@ void GateDisplay::setChip (const juce::String& text, bool amber, const juce::Str
     chipAmber = amber;
     setTooltip (tooltip);
     repaint();
+}
+
+void GateDisplay::setChipLeft (float left)
+{
+    if (! juce::approximatelyEqual (left, chipLeft))
+    {
+        chipLeft = left;
+        repaint();
+    }
 }
 
 void GateDisplay::setReadout (const juce::String& text)
@@ -290,7 +307,7 @@ void GateDisplay::resized()
 {
     if (thresholdLine != nullptr)
     {
-        constexpr int band = 12;   // a 12 px band round the line catches it
+        const auto band = style == Style::rack ? 28 : 12;   // a band round the line catches it (the rack's: within 14 px)
         const auto y = juce::roundToInt (yForDb (lines.thresholdDb));
         thresholdLine->setBounds (0, y - band / 2, getWidth(), band);
     }
@@ -344,6 +361,21 @@ void GateDisplay::paintHistory (juce::Graphics& g, juce::Rectangle<float> area) 
         reduction.lineTo (gr);
     }
 
+    // The gain reduction hanging red from the top (fill at 20 %, edge at 75 %): the rack's screen draws
+    // it under the input, the well over everything (as the boards do).
+    const auto paintReduction = [&]
+    {
+        reduction.lineTo (area.getRight(), area.getY());
+        reduction.closeSubPath();
+        g.setColour (juce::Colour (gate::colour::gainReduction).withAlpha (0.2f));
+        g.fillPath (reduction);
+        g.setColour (juce::Colour (gate::colour::gainReduction).withAlpha (0.75f));
+        g.strokePath (reduction, juce::PathStrokeType (1.0f));
+    };
+
+    if (style == Style::rack)
+        paintReduction();
+
     juce::Path fill (input);
     fill.lineTo (area.getRight(), area.getBottom());
     fill.lineTo (x0, area.getBottom());
@@ -353,7 +385,7 @@ void GateDisplay::paintHistory (juce::Graphics& g, juce::Rectangle<float> area) 
     g.setColour (juce::Colour (gate::colour::input));
     g.strokePath (input, juce::PathStrokeType (1.0f));
 
-    if (style == Style::studio && lines.showKey)
+    if (isStudioLike (style) && lines.showKey)
     {
         g.setColour (juce::Colour (gate::colour::key));
         g.strokePath (key, juce::PathStrokeType (1.2f));
@@ -363,15 +395,7 @@ void GateDisplay::paintHistory (juce::Graphics& g, juce::Rectangle<float> area) 
     g.strokePath (output, juce::PathStrokeType (look.outputWidth));
 
     if (style == Style::studio)
-    {
-        // The gain reduction hanging red from the top (fill at 20 %, edge at 75 %).
-        reduction.lineTo (area.getRight(), area.getY());
-        reduction.closeSubPath();
-        g.setColour (juce::Colour (gate::colour::gainReduction).withAlpha (0.2f));
-        g.fillPath (reduction);
-        g.setColour (juce::Colour (gate::colour::gainReduction).withAlpha (0.75f));
-        g.strokePath (reduction, juce::PathStrokeType (1.0f));
-    }
+        paintReduction();
 }
 
 void GateDisplay::paintLabels (juce::Graphics& g, juce::Rectangle<float> area) const
@@ -379,15 +403,22 @@ void GateDisplay::paintLabels (juce::Graphics& g, juce::Rectangle<float> area) c
     const auto& look = lookFor (style);
     const auto h = area.getHeight();
 
-    // The grid's labels.
+    // The grid's labels (the rack's screen: on its right edge, #8C8C93).
     g.setFont (numFont (look.gridLabelPx));
-    g.setColour (juce::Colour (gate::colour::scaleLabel));
+    g.setColour (juce::Colour (style == Style::rack ? 0xff8C8C93 : gate::colour::scaleLabel));
 
     for (const auto db : { -24.0f, -48.0f, -72.0f })
-        g.drawText (dbLabel (db), juce::Rectangle<float> (area.getX() + look.gridLabelX, yForDb (db) - look.gridLabelUp, 60.0f, lineHeight (look.gridLabelPx)),
-                    juce::Justification::centredLeft, false);
+    {
+        if (style == Style::rack)
+            g.drawText (dbLabel (db), juce::Rectangle<float> (area.getRight() - 6.0f - 60.0f, yForDb (db) - look.gridLabelUp, 60.0f, lineHeight (look.gridLabelPx)),
+                        juce::Justification::centredRight, false);
+        else
+            g.drawText (dbLabel (db), juce::Rectangle<float> (area.getX() + look.gridLabelX, yForDb (db) - look.gridLabelUp, 60.0f, lineHeight (look.gridLabelPx)),
+                        juce::Justification::centredLeft, false);
+    }
 
-    // The legend: "last 4 s · input grey · ...", the colour words in their colours.
+    // The legend: "last 4 s · input grey · ...", the colour words in their colours (not on the rack's screen).
+    if (style != Style::rack)
     {
         struct Part { juce::String text; juce::uint32 colour; };
         std::vector<Part> parts;
@@ -431,18 +462,22 @@ void GateDisplay::paintLabels (juce::Graphics& g, juce::Rectangle<float> area) c
 
     // The threshold's, the close line's and the floor's labels.
     const auto right = area.getRight() - look.labelRight;
+    const auto backing = style == Style::rack ? 0xD908090Au : gate::colour::legendFill;
     const auto thresholdY = yForDb (lines.thresholdDb) - area.getY();
 
     if (lines.thresholdText.isNotEmpty())
     {
-        const auto top = style == Style::pedal ? juce::jmax (2.0f, thresholdY - 14.0f) : juce::jmax (0.18f * h, thresholdY - 0.07f * h);
-        backedText (g, lines.thresholdText, right, area.getY() + top, look.labelPx, 3.0f, juce::Colour (gate::colour::threshold));
+        const auto top = style == Style::pedal ? juce::jmax (2.0f, thresholdY - 14.0f)
+                       : style == Style::rack ? juce::jmax (28.0f, std::round (thresholdY - 16.0f))
+                                              : juce::jmax (0.18f * h, thresholdY - 0.07f * h);
+        backedText (g, lines.thresholdText, right, area.getY() + top, look.labelPx, 3.0f, juce::Colour (gate::colour::threshold), backing);
     }
 
-    if (style == Style::studio && lines.closeDb.has_value() && lines.closeText.isNotEmpty())
+    if (isStudioLike (style) && lines.closeDb.has_value() && lines.closeText.isNotEmpty())
     {
-        const auto top = juce::jmin (0.92f * h, yForDb (*lines.closeDb) - area.getY() + 0.01f * h);
-        backedText (g, lines.closeText, right, area.getY() + top, look.labelPx, 3.0f, juce::Colour (gate::colour::threshold).withAlpha (0.75f));
+        const auto closeY = yForDb (*lines.closeDb) - area.getY();
+        const auto top = style == Style::rack ? juce::jmin (h - 18.0f, std::round (closeY + 2.0f)) : juce::jmin (0.92f * h, closeY + 0.01f * h);
+        backedText (g, lines.closeText, right, area.getY() + top, look.labelPx, 3.0f, juce::Colour (gate::colour::threshold).withAlpha (0.75f), backing);
     }
 
     if (style == Style::pedal && lines.floorDb.has_value() && lines.floorText.isNotEmpty())
@@ -455,7 +490,7 @@ void GateDisplay::paintLabels (juce::Graphics& g, juce::Rectangle<float> area) c
     if (readout.isNotEmpty())
     {
         const auto font = numFont (10.5f);
-        const auto box = juce::Rectangle<float> (area.getX() + look.readoutX, area.getY() + look.readoutY,
+        const auto box = juce::Rectangle<float> (area.getX() + (chipLeft >= 0.0f ? chipLeft : look.readoutX), area.getY() + look.readoutY,
                                                  theme::textWidth (font, readout) + 14.0f, lineHeight (10.5f) + 6.0f);
         g.setColour (juce::Colour (0xfa232327));
         g.fillRoundedRectangle (box, 5.0f);
@@ -467,7 +502,7 @@ void GateDisplay::paintLabels (juce::Graphics& g, juce::Rectangle<float> area) c
     }
     else if (chipText.isNotEmpty())
     {
-        const auto box = juce::Rectangle<float> (area.getX() + look.chipX, area.getY() + look.chipY, kit::chipWidth (chipText), 16.0f);
+        const auto box = juce::Rectangle<float> (area.getX() + (chipLeft >= 0.0f ? chipLeft : look.chipX), area.getY() + look.chipY, kit::chipWidth (chipText), 16.0f);
         kit::paintChip (g, box, chipText, chipAmber ? kit::ChipStyle::amber : kit::ChipStyle::exp);
     }
 }
@@ -518,7 +553,7 @@ void GateDisplay::paintContent (juce::Graphics& g)
         g.setColour (juce::Colour (gate::colour::threshold));
         dashedLine (g, area.getX(), area.getRight(), yForDb (lines.thresholdDb), look.thresholdWidth, look.dashOn, look.dashOff);
 
-        if (style == Style::studio && lines.closeDb.has_value())
+        if (isStudioLike (style) && lines.closeDb.has_value())
         {
             g.setColour (juce::Colour (gate::colour::threshold).withAlpha (0.5f));
             dashedLine (g, area.getX(), area.getRight(), yForDb (*lines.closeDb), 1.0f, 2.0f, 4.0f);

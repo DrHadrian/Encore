@@ -32,6 +32,10 @@ public:
     };
 
     void setCurve (const Curve&);
+
+    /** The Rack's inset (X4Rack): no well of its own, the 132 px drawing scaled to the
+        component (110 px), the curve 1.8 px before scaling. */
+    void setRackInset (bool);
     const Curve& getCurve() const noexcept { return curve; }
 
     /** The curve's path in a square of this side (tests). */
@@ -41,6 +45,7 @@ public:
 
 private:
     Curve curve;
+    bool rackInset = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GateTransfer)
 };

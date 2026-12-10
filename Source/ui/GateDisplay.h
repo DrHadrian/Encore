@@ -28,7 +28,11 @@ namespace encore
     - studio (the X4's well, any size): the gain reduction hanging red from
       the top, the close line, labels right 8; the threshold line can be
       dragged, and takes the keys after a click (kit::clickFocus): up / down
-      0.5 dB, Shift 0.1, Esc hands them back.
+      0.5 dB, Shift 0.1, Esc hands them back;
+    - rack (the X4 rack's screen, X4Rack): as studio, without the legend, the
+      dB scale on the right edge, the labels 52 px in, chips at 30 px down
+      (beside the transfer inset when it shows: setChipLeft), the line caught
+      within 14 px.
 
     It holds a GateFeed::Viewer for its gate while it shows one (setGate),
     so the engine pushes frames only while a display is on screen; it draws
@@ -38,7 +42,7 @@ class GateDisplay final : public juce::Component,
                           public juce::SettableTooltipClient
 {
 public:
-    enum class Style { pedal, studio };
+    enum class Style { pedal, studio, rack };
     using Frame = GateFeed::Frame;
 
     explicit GateDisplay (Style);
@@ -70,6 +74,9 @@ public:
     /** A chip at the top left ("Learning frozen · tuner open", "Listening to
         the key · Guitar", a key's info in amber); empty text: none. */
     void setChip (const juce::String& text, bool amber, const juce::String& tooltip = {});
+
+    /** Where the chip and readout start from the left (-1: the style's own). */
+    void setChipLeft (float left);
 
     /** The readout while a control is turned ("Threshold 5.5 · −62 dB, ..."); empty: none. */
     void setReadout (const juce::String&);
@@ -113,6 +120,7 @@ private:
     Lines lines;
     juce::String chipText, readout;
     bool chipAmber = false;
+    float chipLeft = -1.0f;
     bool on = true;
 
     std::unique_ptr<ThresholdLine> thresholdLine;

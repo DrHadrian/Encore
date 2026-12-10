@@ -29,6 +29,12 @@ void GateTransfer::setCurve (const Curve& c)
     repaint();
 }
 
+void GateTransfer::setRackInset (bool inset)
+{
+    rackInset = inset;
+    repaint();
+}
+
 juce::Path GateTransfer::curvePath (const Curve& c, float side)
 {
     const auto x = [side] (float db) { return (db + 90.0f) / 90.0f * side; };
@@ -52,13 +58,18 @@ juce::Path GateTransfer::curvePath (const Curve& c, float side)
 void GateTransfer::paint (juce::Graphics& g)
 {
     const auto box = getLocalBounds().toFloat();
-    g.setColour (juce::Colour (gate::colour::transferWell));
-    g.fillRoundedRectangle (box, 3.0f);
-    g.setColour (juce::Colour (gate::colour::grid));
-    g.drawRoundedRectangle (box.reduced (0.5f), 3.0f, 1.0f);
 
-    const auto inner = box.reduced (1.0f);
+    if (! rackInset)
+    {
+        g.setColour (juce::Colour (gate::colour::transferWell));
+        g.fillRoundedRectangle (box, 3.0f);
+        g.setColour (juce::Colour (gate::colour::grid));
+        g.drawRoundedRectangle (box.reduced (0.5f), 3.0f, 1.0f);
+    }
+
+    const auto inner = rackInset ? box : box.reduced (1.0f);
     const auto side = inner.getWidth();
+    const auto unit = rackInset ? side / (float) gate::x4TransferSize : 1.0f;   // the inset scales the drawing
     const auto at = juce::AffineTransform::translation (inner.getX(), inner.getY());
     const auto x = [side] (float db) { return (db + 90.0f) / 90.0f * side; };
     const auto y = [side] (float db) { return side - (juce::jmax (-90.0f, db) + 90.0f) / 90.0f * side; };
@@ -72,7 +83,8 @@ void GateTransfer::paint (juce::Graphics& g)
         diagonal.startNewSubPath (0.0f, side);
         diagonal.lineTo (side, 0.0f);
         const float dashes[] = { 3.0f, 3.0f };
-        juce::PathStrokeType (1.0f).createDashedStroke (dashed, diagonal, dashes, 2);
+        const float scaled[] = { dashes[0] * unit, dashes[1] * unit };
+        juce::PathStrokeType (unit).createDashedStroke (dashed, diagonal, scaled, 2);
         g.setColour (juce::Colour (gate::colour::transferDiag));
         g.fillPath (dashed, at);
     }
@@ -80,11 +92,11 @@ void GateTransfer::paint (juce::Graphics& g)
     // The threshold, amber at 45 %.
     g.setColour (juce::Colour (gate::colour::threshold).withAlpha (0.45f));
     const auto tx = inner.getX() + x (curve.thresholdDb);
-    g.drawLine (tx, inner.getY(), tx, inner.getBottom(), 1.0f);
+    g.drawLine (tx, inner.getY(), tx, inner.getBottom(), unit);
 
     // The curve.
     g.setColour (juce::Colour (gate::colour::output));
-    g.strokePath (curvePath (curve, side), juce::PathStrokeType (1.6f), at);
+    g.strokePath (curvePath (curve, side), juce::PathStrokeType ((rackInset ? 1.8f : 1.6f) * unit), at);
 
     // The gate's hysteresis step: where a falling level closes it, dashed 2 / 2 at 45 %.
     if (curve.mode == dsp::GateMode::gate && curve.hysteresisDb > 0.0f)
@@ -94,7 +106,8 @@ void GateTransfer::paint (juce::Graphics& g)
         step.startNewSubPath (x (from), y (from));
         step.lineTo (x (curve.thresholdDb), y (curve.thresholdDb));
         const float dashes[] = { 2.0f, 2.0f };
-        juce::PathStrokeType (1.0f).createDashedStroke (dashed, step, dashes, 2);
+        const float scaled[] = { dashes[0] * unit, dashes[1] * unit };
+        juce::PathStrokeType (unit).createDashedStroke (dashed, step, scaled, 2);
         g.setColour (juce::Colour (gate::colour::output).withAlpha (0.45f));
         g.fillPath (dashed, at);
     }
