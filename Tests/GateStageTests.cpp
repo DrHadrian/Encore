@@ -13,6 +13,9 @@
 #include "session/PresetLibrary.h"
 #include "session/ShowSession.h"
 #include "ui/BlockPanel.h"
+#include "ui/kit/PedalGateFace.h"
+#include "ui/StudioGateTile.h"
+#include "ui/ChainStrip.h"
 #include "ui/Inspector.h"
 #include "ui/PedalGateStage.h"
 #include "ui/StudioGateRack.h"
@@ -766,6 +769,97 @@ public:
 
             shot (5, "fx-x4-display-smart", { 1160, 158, 272, 296 }, 8.0);
             shot (5, "fx-x4-display-smart-params", { 1160, 483, 272, 210 }, 8.0);
+        }
+
+        beginTest ("The chain tiles: the S2 still at 0.4 with its link mark, the X4's rack tile; off; the leader off (fx-s2-tile-*, fx-x4-tile-*)");
+        {
+            ChainStrip strip (session);
+            window.addAndMakeVisible (strip);
+            strip.setBounds (266, 89, 1000, 139);
+            strip.setChain (engine.getChain());
+            strip.refresh();
+
+            StudioGateTile* x4Tile = nullptr;
+            std::vector<kit::PedalGateFace*> s2Faces;
+
+            for (auto* c : strip.getChildren())
+            {
+                if (auto* t = dynamic_cast<StudioGateTile*> (c))
+                    x4Tile = t;
+
+                if (auto* f = dynamic_cast<kit::PedalGateFace*> (c))
+                    s2Faces.push_back (f);
+            }
+
+            expect (x4Tile != nullptr && s2Faces.size() == 2, "the X4's rack tile and both S2s");
+
+            if (x4Tile != nullptr && s2Faces.size() == 2)
+            {
+                bool self = true, children = true;
+                x4Tile->getInterceptsMouseClicks (self, children);
+                expect (! self && ! children, "the tile keeps the only click");
+                expect (dynamic_cast<juce::TooltipClient*> (x4Tile) == nullptr && x4Tile->getWidth() == 151 && x4Tile->getHeight() == 84);
+                expect (strip.linkMarkFor (4).number == "1" && strip.linkMarkFor (6).number == "1" && strip.linkMarkFor (5).number.isEmpty(),
+                        "the leader and its follower: LINK 1");
+
+                const auto shot = [&] (juce::Rectangle<int> tile, juce::Point<int> inTarget, const char* target, juce::Rectangle<int> part, double limit)
+                {
+                    strip.refresh();
+                    const auto area = part.translated (tile.getX() - inTarget.x, tile.getY() - inTarget.y);
+                    const auto drawn = strip.createComponentSnapshot (area, false, 1.0f);
+                    writeSnapshot (drawn, target);
+
+                    if (const auto t = gateTarget (juce::String (target).replace ("-mark", "")); t.isValid())
+                    {
+                        // The boards place tiles at fractional pixels (9.8): the best of the 1 px shifts.
+                        auto mean = 1.0e9;
+
+                        for (int dy = -1; dy <= 1; ++dy)
+                            for (int dx = -1; dx <= 1; ++dx)
+                                mean = std::min (mean, meanDiffAt (t, part.translated (dx, dy), drawn));
+
+                        logMessage (juce::String (target) + ": mean difference " + juce::String (mean, 2));
+                        expectLessThan (mean, limit, target);
+                    }
+                };
+
+                const auto s2Tile = (s2Faces[0]->getFaceArea() + s2Faces[0]->getPosition().toFloat()).getSmallestIntegerContainer();
+                expectEquals (s2Tile.getWidth(), 64);
+                strip.selectBlock (0);
+
+                // The leader: its face and link mark (fx-s2-tile-leader puts the tile at 10, 10).
+                // The board's leader at the S2's defaults (Threshold 3, Decay 4). Only the tile and its mark
+                // are compared: beside it are this chain's neighbours, not the board's.
+                engine.getChain()->getBlocks()[4]->findParameter ("threshold")->setValue (3.0f);
+                engine.getChain()->getBlocks()[4]->findParameter ("decay")->setValue (4.0f);
+                shot (s2Tile, { 10, 10 }, "fx-s2-tile-leader", { 8, 8, 68, 88 }, 8.0);
+                shot (s2Tile, { 10, 10 }, "fx-s2-tile-leader-mark", { 52, 2, 29, 18 }, 15.0);   // the mark (its neighbour's shadow behind it here)
+
+                // The X4's tile: its art, print and LEDs (the mini history is the live feed's, the board's is simulated).
+                const auto x4Bounds = x4Tile->getBounds();
+                shot (x4Bounds, { 8, 8 }, "fx-x4-tile-on", { 8, 8, 151, 17 }, 8.0);
+                shot (x4Bounds, { 8, 8 }, "fx-x4-tile-on", { 8, 68, 151, 24 }, 8.0);
+
+                engine.getChain()->getBlocks()[5]->setEnabled (false);
+                shot (x4Bounds, { 8, 8 }, "fx-x4-tile-off", { 8, 68, 151, 24 }, 8.0);
+                engine.getChain()->getBlocks()[5]->setEnabled (true);
+
+                // The leader off: the follower's mark amber.
+                engine.getChain()->getBlocks()[4]->setEnabled (false);
+
+                for (int i = 0; i < 40; ++i)
+                    playOneBlock (engine);
+
+                expect (strip.linkMarkFor (6).amber, "amber while the leader is off");
+                engine.getChain()->getBlocks()[4]->setEnabled (true);
+
+                for (int i = 0; i < 40; ++i)
+                    playOneBlock (engine);
+
+                expect (! strip.linkMarkFor (6).amber, "blue again");
+            }
+
+            window.removeChildComponent (&strip);
         }
 
         engine.audioDeviceStopped();

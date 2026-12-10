@@ -204,18 +204,25 @@ void PedalGateStage::updateDisplay()
     display.setReadout (readout);
 }
 
-void PedalGateStage::refresh()
+kit::PedalGateFace::State PedalGateStage::faceState (const PedalGateBlock& b, const std::function<int (const juce::String&)>& pedalFor,
+                                                     const juce::String& leaderName)
 {
     kit::PedalGateFace::State s;
-    s.value = { knobValue (block, "threshold"), knobValue (block, "decay") };
-    s.pedal = { getExpressionPedal != nullptr ? getExpressionPedal ("threshold") : 0,
-                getExpressionPedal != nullptr ? getExpressionPedal ("decay") : 0 };
-    s.guitar = knobValue (block, "detect") >= 0.5f;
-    s.soft = knobValue (block, "soft") >= 0.5f;
-    s.on = block.isEnabled();
-    s.open = block.isOpen();
-    s.thresholdDimmed = isLinked();
-    s.leaderName = getLeaderName != nullptr ? getLeaderName() : juce::String();
+    s.value = { knobValue (b, "threshold"), knobValue (b, "decay") };
+    s.pedal = { pedalFor != nullptr ? pedalFor ("threshold") : 0, pedalFor != nullptr ? pedalFor ("decay") : 0 };
+    s.guitar = knobValue (b, "detect") >= 0.5f;
+    s.soft = knobValue (b, "soft") >= 0.5f;
+    s.on = b.isEnabled();
+    s.open = b.isOpen();
+    const auto link = b.getLinkState();
+    s.thresholdDimmed = link == GateBlock::LinkState::following || link == GateBlock::LinkState::leaderOff;
+    s.leaderName = leaderName;
+    return s;
+}
+
+void PedalGateStage::refresh()
+{
+    auto s = faceState (block, getExpressionPedal, getLeaderName != nullptr ? getLeaderName() : juce::String());
 
     // A knob being dragged keeps the value under the finger.
     if (turning >= 0)

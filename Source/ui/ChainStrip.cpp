@@ -2,6 +2,14 @@
 // Copyright (C) 2026 the Encore contributors. Licensed under the GNU AGPLv3 (see LICENSE.md).
 
 #include "ui/ChainStrip.h"
+
+#include "session/BlockNames.h"
+
+#include "ui/PedalGateStage.h"
+
+#include "engine/blocks/StudioGateBlock.h"
+
+#include "engine/blocks/PedalGateBlock.h"
 #include "session/PatchBuilder.h"
 
 #include "engine/blocks/CabIrBlock.h"
@@ -197,6 +205,27 @@ void ChainStrip::rebuildTiles()
             view.g7->setTitle (b->getName());
             addAndMakeVisible (*view.g7);
         }
+
+        // The S2 (fx-s2-tile-*): the static pedal at 0.4 with the tile treadle, as the G7.
+        if (dynamic_cast<const PedalGateBlock*> (b.get()) != nullptr)
+        {
+            view.gear->setVisible (false);
+            view.s2 = std::make_unique<kit::PedalGateFace> (kit::PedalGateFace::Mode::still);
+            view.s2->setScale (theme::fx::s2::tileScale);
+            view.s2->setTileTreadle (true);
+            view.s2->setTitle (b->getName());
+            addAndMakeVisible (*view.s2);
+        }
+
+        // The X4 (fx-x4-tile-*): its rack tile, 151 x 84, with the live mini history.
+        if (auto* x4 = dynamic_cast<StudioGateBlock*> (b.get()))
+        {
+            view.gear->setVisible (false);
+            view.x4 = std::make_unique<StudioGateTile> (*x4);
+            view.x4->setTitle (b->getName());
+            addAndMakeVisible (*view.x4);
+        }
+
         views.push_back (std::move (view));
     }
 }
@@ -214,6 +243,19 @@ void ChainStrip::updateTile (TileView& view, const Block& block)
         view.g7->setState (pedalEqCurve::faceState (*g7, [this, index] (const juce::String& id) { return session.getExpressionPedal (index, id); }));
         view.g7->setDescription (g7->isEnabled() ? "on" : "bypassed");   // "Pedal EQ, on / bypassed" (fx-g7-README §7)
     }
+
+    if (auto* s2 = dynamic_cast<const PedalGateBlock*> (&block); s2 != nullptr && view.s2 != nullptr)
+    {
+        const auto index = (int) (&view - views.data());
+        view.s2->setState (PedalGateStage::faceState (*s2, [this, index] (const juce::String& id) { return session.getExpressionPedal (index, id); }, {}));
+        view.s2->setDescription (s2->isEnabled() ? "on" : "bypassed");
+    }
+
+    if (view.x4 != nullptr)
+    {
+        view.x4->refresh();
+        view.x4->setDescription (block.isEnabled() ? "on" : "bypassed");
+    }
 }
 
 void ChainStrip::refresh()
@@ -227,6 +269,9 @@ void ChainStrip::refresh()
         {
             state << (b->isEnabled() ? "1" : "0") << b->getStomp() << b->getLoadedFile().getFileName();
 
+            if (auto* gate = dynamic_cast<const GateBlock*> (b.get()))
+                state << (int) gate->getLinkState();
+
             if (auto* plugin = dynamic_cast<const PluginBlock*> (b.get()))
                 state << (plugin->isLoaded() ? "L" : "-") << (int) plugin->getFault();
 
@@ -238,7 +283,7 @@ void ChainStrip::refresh()
     // pedal, a scene, HOT); the face repaints only when its state changed.
     if (chain != nullptr)
         for (size_t i = 0; i < chain->getBlocks().size() && i < views.size(); ++i)
-            if (views[i].g7 != nullptr)
+            if (views[i].g7 != nullptr || views[i].s2 != nullptr || views[i].x4 != nullptr)
                 updateTile (views[i], *chain->getBlocks()[i]);
 
     if (state != lastState)
@@ -252,6 +297,21 @@ void ChainStrip::refresh()
         resized();   // path B dims while the split has it off
         repaint();
     }
+}
+
+ChainStrip::LinkMark ChainStrip::linkMarkFor (int index) const
+{
+    if (chain == nullptr || ! juce::isPositiveAndBelow (index, (int) chain->getBlocks().size()))
+        return {};
+
+    const auto* gate = dynamic_cast<const GateBlock*> (chain->getBlocks()[(size_t) index].get());
+    const auto* patch = gate != nullptr ? session.getPatch (session.getActivePatchId()) : nullptr;
+
+    if (patch == nullptr)
+        return {};
+
+    const auto group = blockNames::linkGroup (*patch, session.getBlockId (index));
+    return group > 0 ? LinkMark { juce::String (group), gate->getLinkState() == GateBlock::LinkState::leaderOff } : LinkMark {};
 }
 
 void ChainStrip::selectBlock (int index)
@@ -291,6 +351,9 @@ void ChainStrip::resized()
     auto sizeOf = [this] (size_t i)
     {
         const auto& view = views[i];
+        if (view.x4 != nullptr)
+            return juce::Rectangle<int> (StudioGateTile::width, StudioGateTile::height);
+
         return view.gear != nullptr ? kit::GearView::idealBounds (kit::GearView::Size::chainTile, view.gear->getBlock().shape)
                                     : juce::Rectangle<int> (chain->getBlocks()[i]->getTypeId() == PluginBlock::typeId ? size::tileW : size::splitTileW,
                                                             size::utilityTileH);
@@ -367,6 +430,19 @@ void ChainStrip::resized()
 
         if (views[i].g7 != nullptr)
             views[i].g7->setAlpha (dim ? state::disabledAlpha : 1.0f);
+
+        if (auto* face = views[i].s2.get())
+        {
+            const auto margin = (int) kit::PedalGateFace::marginFor (theme::fx::s2::tileScale);
+            face->setTopLeftPosition (tiles[i].getX() - margin, tiles[i].getY() - margin);
+            face->setAlpha (dim ? state::disabledAlpha : 1.0f);
+        }
+
+        if (views[i].x4 != nullptr)
+        {
+            views[i].x4->setBounds (tiles[i]);
+            views[i].x4->setAlpha (dim ? state::disabledAlpha : 1.0f);
+        }
     }
 
     addTile = { x, mainY, size::plusTileW, size::tileH };
@@ -428,7 +504,9 @@ void ChainStrip::paint (juce::Graphics& g)
     {
         if (view.utility != nullptr)
             kit::UtilityTile::paintShadow (g, view.utility->getBounds().toFloat());
-        else if (view.g7 == nullptr && view.gear->getBlock().shape == kit::BlockInfo::Shape::pedal)   // the G7 casts its own
+        else if (view.x4 != nullptr)
+            kit::UtilityTile::paintShadow (g, view.x4->getBounds().toFloat());
+        else if (view.g7 == nullptr && view.s2 == nullptr && view.gear->getBlock().shape == kit::BlockInfo::Shape::pedal)   // the G7 and S2 cast their own
             kit::GearPlaceholder::paintPedalShadow (g, view.gear->getBounds().toFloat());
     }
 
@@ -450,14 +528,23 @@ void ChainStrip::paintOverChildren (juce::Graphics& g)
         kit::paintChip (g, { r.getRight() - (float) size::pathOffRight - w, r.getY(), w, (float) size::tagChipH }, text, kit::ChipStyle::off);
     }
 
-    // A G7 that's off: OFF on its tile, under the treadle's print (fx-g7-tile-off).
+    // A G7, S2 or X4 that's off: OFF on its tile, 64 px down (fx-g7-tile-off, fx-s2-tile-off, fx-x4-tile-off).
     for (size_t i = 0; i < views.size() && i < tiles.size(); ++i)
-        if (views[i].g7 != nullptr && ! views[i].g7->getState().on)
+        if ((views[i].g7 != nullptr && ! views[i].g7->getState().on) || ((views[i].s2 != nullptr || views[i].x4 != nullptr)
+                                                                         && ! chain->getBlocks()[i]->isEnabled()))
         {
             const auto text = juce::String ("OFF");
             const auto w = kit::chipWidth (text);
             const auto t = tiles[i].toFloat();
             kit::paintChip (g, { t.getCentreX() - w * 0.5f, t.getY() + (float) g7OffChipTop, w, (float) size::tagChipH }, text, kit::ChipStyle::off);
+        }
+
+    // The gates' link marks on their tiles' top-right corners (6 px out, 7 up): blue, amber while the leader is off.
+    for (size_t i = 0; i < views.size() && i < tiles.size(); ++i)
+        if (const auto mark = linkMarkFor ((int) i); mark.number.isNotEmpty())
+        {
+            const auto t = tiles[i].toFloat();
+            kit::paintLinkMark (g, { t.getRight() + 6.0f - kit::linkMarkWidth (mark.number), t.getY() - 7.0f }, mark.number, mark.amber);
         }
 
     if (const auto bounds = selectedBounds(); ! bounds.isEmpty())

@@ -61,6 +61,10 @@ public:
     static juce::String decayValueText (float knob);                      // "3.0 · ~60 ms"
     static juce::String dbText (float db);                                 // "−66 dB"
 
+    /** The face's state from the block (the stage's, and the chain tile's). */
+    static kit::PedalGateFace::State faceState (const PedalGateBlock&, const std::function<int (const juce::String&)>& pedalFor,
+                                                const juce::String& leaderName);
+
 private:
     void setParameter (const juce::String& id, float value);
     void updateDisplay();

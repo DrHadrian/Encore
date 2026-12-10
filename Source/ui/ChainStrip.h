@@ -9,6 +9,8 @@
 #include "session/ShowSession.h"
 #include "ui/kit/GearPlaceholder.h"
 #include "ui/kit/PedalEqFace.h"
+#include "ui/kit/PedalGateFace.h"
+#include "ui/StudioGateTile.h"
 #include "ui/kit/UtilityTile.h"
 #include "ui/kit/Pane.h"
 
@@ -25,6 +27,10 @@ namespace encore
 class ChainStrip final : public kit::Pane
 {
 public:
+    /** A gate's link mark (its group's number, amber while its leader is off); "" = none. */
+    struct LinkMark { juce::String number; bool amber = false; };
+    LinkMark linkMarkFor (int index) const;
+
     explicit ChainStrip (ShowSession& session);
 
     /** The live chain to show (null while none). Keeps the selection if possible. */
@@ -98,6 +104,8 @@ private:
         std::unique_ptr<kit::GearPlaceholder> gear;
         std::unique_ptr<kit::UtilityTile> utility;
         std::unique_ptr<kit::PedalEqFace> g7;   // the G7: its still face at 0.4 over the (hidden) placeholder
+        std::unique_ptr<kit::PedalGateFace> s2; // the S2: likewise (fx-s2-tile-*)
+        std::unique_ptr<StudioGateTile> x4;     // the X4: its rack tile with the live mini history (fx-x4-tile-*)
 
         juce::Component& component() const { return gear != nullptr ? static_cast<juce::Component&> (*gear) : *utility; }
     };
