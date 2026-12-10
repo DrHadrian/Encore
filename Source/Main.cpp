@@ -141,6 +141,11 @@ public:
             return;
         }
 
+        // The rig-test build only: the gates' switch-over on for listening to an
+        // old show's gate as an X4, when started with --gate-switch-over (U2 step 13).
+        if (isRigTestBuild() && getCommandLineParameterArray().contains ("--gate-switch-over"))
+            setGateSwitchedOver (true);
+
         // Debug builds: count any allocation made on the audio thread.
         rt::installAllocationTripwire();
 
