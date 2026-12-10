@@ -53,6 +53,22 @@ namespace
 
         return sum / (3.0 * area.getWidth() * area.getHeight());
     }
+    juce::StringArray menuTexts (const juce::PopupMenu& menu)
+    {
+        juce::StringArray texts;
+
+        for (juce::PopupMenu::MenuItemIterator it (menu); it.next();)
+        {
+            const auto& item = it.getItem();
+
+            if (item.isSeparator)
+                continue;
+
+            texts.add ((item.isSectionHeader ? "# " : item.isTicked ? "* " : ! item.isEnabled ? "- " : "") + item.text);
+        }
+
+        return texts;
+    }
 }
 
 class GateStageTests final : public juce::UnitTest
@@ -1185,11 +1201,128 @@ public:
                     expectEquals (session.getBlockRef (i, "linkTo"), linksBefore[i], "the new patch untouched, block " + juce::String (i));
 
                 session.selectPatch (firstPatch);
-                pumpUntil (engine, [&] { return ! session.isBuilding(); });
+                pumpUntil (engine, [&]
+                {
+                    const auto& now = engine.getChain()->getBlocks();
+                    return now.size() > 8 && now[7]->getTypeId() == StudioGateBlock::typeId;   // the first patch playing again
+                });
                 expectEquals (session.getBlockRef (8, "linkTo"), leaderId, "the old patch untouched too");
             }
 
             frame.removeChildComponent (&inspector);
+        }
+
+        beginTest ("Presets: the S2's four and the X4's eight in the code's order, user presets round trip, one folder each (fx-s2-preset-menu, fx-x4-display-preset-menu)");
+        {
+            // The chain: ... S2 (6) · X4 (7) · S2 (8).
+            const auto dots = juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xa6"));
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+            juce::String order;
+
+            for (auto& b : engine.getChain()->getBlocks())
+                order << b->getTypeId() << " ";
+
+            auto& blocks = engine.getChain()->getBlocks();
+            expect (blocks.size() > 8 && blocks[6]->getTypeId() == PedalGateBlock::typeId && blocks[7]->getTypeId() == StudioGateBlock::typeId, order);
+
+            const auto menuFor = [&] (int index)
+            {
+                BlockPanel p (*engine.getChain()->getBlocks()[(size_t) index]);
+                p.setFxUnit (session, index, library, [] { return true; }, [] (bool) {});
+                int highlight = 0;
+                return menuTexts (p.buildPresetMenu (highlight));
+            };
+            const auto userSection = [] (const juce::StringArray& texts)
+            {
+                juce::StringArray user;
+                const auto from = texts.indexOf ("# Your presets");
+
+                for (int i = from + 1; from >= 0 && i < texts.size() && ! texts[i].startsWith ("Save as new"); ++i)
+                    user.add (texts[i]);
+
+                return user;
+            };
+
+            // S2: High gain picked and ticked; three user presets saved here.
+            expect (session.pickPreset (6, "factory:highGain", library));
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+
+            for (const auto* name : { "Quiet stage", "Church hall", "My chug" })
+                expect (session.savePreset (6, name, library).wasOk(), name);
+
+            expect (session.pickPreset (6, "factory:highGain", library));
+            auto texts = menuFor (6);
+            logMessage (texts.joinIntoString (" / "));
+            const juce::StringArray s2Factory { "# Factory", "Clean / light hiss", "Single coils", "* High gain", "Djent tight" };
+
+            for (int i = 0; i < s2Factory.size(); ++i)
+                expectEquals (texts[i], s2Factory[i], "the S2's factory presets in the code's order");
+
+            expectEquals (userSection (texts).joinIntoString (", "), juce::String ("Church hall, My chug, Quiet stage"), "Your presets, A-Z");
+            expect (texts.contains ("Save as new preset" + dots));
+
+            // X4: the eight, nothing ticked ("Preset: —").
+            texts = menuFor (7);
+            logMessage (texts.joinIntoString (" / "));
+            const juce::StringArray x4Factory { "# Factory", "Clean / light hiss", "Single coils", "High gain", "Djent tight", "Ducking delay",
+                                                "Ducking reverb", "Soft cleanup", "Ambient swell cleanup" };
+
+            for (int i = 0; i < x4Factory.size(); ++i)
+                expectEquals (texts[i], x4Factory[i], "the X4's factory presets in the code's order");
+
+            // Round trips: a user preset brings its values back.
+            blocks[6]->findParameter ("threshold")->setValue (7.0f);
+            blocks[6]->findParameter ("decay")->setValue (2.0f);
+            expect (session.savePreset (6, "Round trip", library).wasOk());
+            blocks[6]->findParameter ("threshold")->setValue (1.0f);
+            blocks[6]->findParameter ("decay")->setValue (9.0f);
+            expect (session.pickPreset (6, "user:Round trip", library));
+            expectWithinAbsoluteError (blocks[6]->findParameter ("threshold")->getValue(), 7.0f, 0.001f, "S2 Threshold back");
+            expectWithinAbsoluteError (blocks[6]->findParameter ("decay")->getValue(), 2.0f, 0.001f, "S2 Decay back");
+
+            blocks[7]->findParameter ("release")->setValue (250.0f);
+            blocks[7]->findParameter ("threshold")->setValue (-52.0f);
+            expect (session.savePreset (7, "Studio trip", library).wasOk());
+            blocks[7]->findParameter ("release")->setValue (100.0f);
+            blocks[7]->findParameter ("threshold")->setValue (-30.0f);
+            expect (session.pickPreset (7, "user:Studio trip", library));
+            expectWithinAbsoluteError (blocks[7]->findParameter ("release")->getValue(), 250.0f, 0.01f, "X4 Release back");
+            expectWithinAbsoluteError (blocks[7]->findParameter ("threshold")->getValue(), -52.0f, 0.01f, "X4 Threshold back");
+
+            // One folder per unit on this computer.
+            const auto presetsFolder = library.getFolder();
+            expect (presetsFolder.getChildFile ("pedalGate").getNumberOfChildFiles (juce::File::findFiles) == 4, "pedalGate: four files");
+            expect (presetsFolder.getChildFile ("studioGate").getNumberOfChildFiles (juce::File::findFiles) == 1, "studioGate: one file");
+
+            // After the switch-over the X4's type id is "gate": the same folder and the show's same copies.
+            expect (library.exists ("gate", "Studio trip") && library.load ("gate", "Studio trip").has_value(), "the library under \"gate\"");
+            expect (session.getShowPresets ("gate").count ("Studio trip") == 1, "the show's copy under \"gate\"");
+            expect (presetTypeOf ("gate") == "studioGate" && presetTypeOf ("studioGate") == "studioGate" && presetTypeOf ("pedalGate") == "pedalGate");
+            expect (! presetsFolder.getChildFile ("gate").exists(), "no second folder");
+
+            // The ducking presets set Key to Block; which block stays the player's.
+            expect (session.setGateKey (7, (int) StudioGateBlock::Key::guitar, {}));
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+            const auto keyBlockBefore = session.getBlockRef (7, "keyBlock");
+            expect (session.pickPreset (7, "factory:duckDelay", library));
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+            expectEquals ((int) engine.getChain()->getBlocks()[7]->findParameter ("key")->getValue(), (int) StudioGateBlock::Key::block, "Key: Block");
+            expectEquals (session.getBlockRef (7, "keyBlock"), keyBlockBefore, "the key block untouched by the preset");
+
+            // A | B on a gate: the other set's values, the refs (link, key) stay the block's.
+            const auto linkBefore = session.getBlockRef (8, "linkTo");
+            expect (session.pickPreset (8, "factory:djentTight", library));
+            expect (session.switchAB (8), "to B");
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+            engine.getChain()->getBlocks()[8]->findParameter ("decay")->setValue (8.0f);
+            expect (session.switchAB (8), "back to A");
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+            expectWithinAbsoluteError (engine.getChain()->getBlocks()[8]->findParameter ("decay")->getValue(), 1.0f, 0.001f, "A: Djent tight's Decay");
+            expect (session.switchAB (8), "to B again");
+            pumpUntil (engine, [&] { return ! session.isBuilding(); });
+            expectWithinAbsoluteError (engine.getChain()->getBlocks()[8]->findParameter ("decay")->getValue(), 8.0f, 0.001f, "B kept its Decay");
+            expectEquals (session.getBlockRef (8, "linkTo"), linkBefore, "the link isn't part of A | B");
+            expect (session.switchAB (8));
         }
 
         engine.audioDeviceStopped();
