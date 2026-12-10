@@ -302,6 +302,13 @@ public:
                 { "fx-x4-display-off", {}, -78.0f, x4BoardFrames ("gate", -60.0, 6.0, 20.0, 0.5, 80.0, 0.0), true, false, {} },
                 { "fx-x4-display-focus-knob", {}, -78.0f, x4BoardFrames(), false, true,
                   [&] { kit::clickFocus::take (x4Stage->getKnob (1)); } },
+                { "fx-x4-display-hover-knob", {}, -78.0f, x4BoardFrames(), false, true,
+                  [&] { x4Stage->getKnob (3).mouseEnter ({ juce::Desktop::getInstance().getMainMouseSource(), {}, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                                           &x4Stage->getKnob (3), &x4Stage->getKnob (3), juce::Time(), {}, juce::Time(), 0, false }); } },
+                { "fx-x4-display-listen", {}, -78.0f, x4BoardFrames(), true, true,
+                  [&] { x4Stage->getListenButton().setState (juce::Button::buttonDown); } },
+                { "fx-x4-display-drag-threshold", { { "threshold", -52.0f } }, -78.0f, x4BoardFrames ("gate", -52.0), true, true,
+                  [&] { x4Stage->getDisplay().onThresholdDragging (true); } },
             };
 
             for (const auto& c : cases)
@@ -330,6 +337,17 @@ public:
 
                 if (kit::clickFocus::holder() != nullptr)
                     kit::clickFocus::release (*kit::clickFocus::holder());
+
+                // Let go: the hover, Listen (and the engine's listen with it), the drag's readout.
+                x4Stage->getKnob (3).mouseExit ({ juce::Desktop::getInstance().getMainMouseSource(), {}, {}, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f,
+                                                  &x4Stage->getKnob (3), &x4Stage->getKnob (3), juce::Time(), {}, juce::Time(), 0, false });
+
+                if (juce::String (c.target) == "fx-x4-display-listen")
+                    expect (x4->isKeyListening(), "Listen held: the engine plays the key");
+
+                x4Stage->getListenButton().setState (juce::Button::buttonNormal);
+                expect (! x4->isKeyListening(), "let go: not listening");
+                x4Stage->getDisplay().onThresholdDragging (false);
             }
 
             reset();
