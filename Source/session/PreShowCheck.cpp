@@ -328,7 +328,7 @@ std::vector<PreShowCheckResult> runPreShowChecks (const PreShowFacts& f)
             if (ms > f.blockLatencyLimitMs + 1.0e-6)
                 add (Status::warning, quoted (name) + ": its blocks add " + juce::String (ms, 1) + " ms",
                      "Over this computer's latency limit for blocks (" + juce::String (f.blockLatencyLimitMs, 1)
-                         + " ms, Settings " + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xba")) + " Audio): a look-ahead or a Linear phase adds it.",
+                         + " ms, Settings " + juce::String (juce::CharPointer_UTF8 ("\xe2\x80\xba")) + " Audio): a look-ahead, a Linear phase or a plugin adds it.",
                      Fix::audioSettings);
 
         if (f.sampleRate > 50000.0)

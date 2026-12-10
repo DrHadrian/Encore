@@ -717,15 +717,18 @@ juce::PopupMenu ChainStrip::blockTypeMenu (int insertAt, int lane)
         for (auto& b : chain->getBlocks())
             pair.enabled = pair.enabled || b->getTypeId() == NamAmpBlock::typeId;
 
-    pair.onPick = [safeThis]
+    // Both act on the patch the menu opened on: picked after another patch began to play, they do nothing (U1 audit rule 1).
+    const auto patchId = session.getActivePatchId();
+
+    pair.onPick = [safeThis, patchId]
     {
-        if (safeThis != nullptr)
+        if (safeThis != nullptr && safeThis->session.getActivePatchId() == patchId)
             safeThis->session.addGatePair();
     };
 
-    addBlockTypes (menu, menuBlockTypes != nullptr ? menuBlockTypes() : getMenuBlockTypes(), [safeThis, insertAt, lane, flatIndex] (const juce::String& id)
+    addBlockTypes (menu, menuBlockTypes != nullptr ? menuBlockTypes() : getMenuBlockTypes(), [safeThis, insertAt, lane, flatIndex, patchId] (const juce::String& id)
     {
-        if (safeThis != nullptr)
+        if (safeThis != nullptr && safeThis->session.getActivePatchId() == patchId)
         {
             safeThis->selected = flatIndex;
             safeThis->session.addBlock (id, insertAt, lane);

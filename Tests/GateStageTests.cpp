@@ -4,6 +4,7 @@
 // U2: the gates in the block stage, drawn against the targets
 // (docs/design/reference/fx-gates-README.md §4).
 
+#include "BoardFixtures.h"
 #include "FakeDevice.h"
 #include "GateBoardSim.h"
 #include "UiSnapshot.h"
@@ -11,7 +12,11 @@
 #include "engine/blocks/NamAmpBlock.h"
 #include "engine/blocks/PedalGateBlock.h"
 #include "engine/blocks/StudioGateBlock.h"
+#include "app/AppSettings.h"
+#include "app/MainComponent.h"
+#include "model/ShowFolder.h"
 #include "session/PresetLibrary.h"
+#include "ui/GateFeed.h"
 #include "session/ShowSession.h"
 #include "ui/BlockPanel.h"
 #include "ui/kit/PedalGateFace.h"
@@ -1088,6 +1093,28 @@ public:
 
                     expectEquals (otherGroup, 2, "the S2s linked before: LINK 2");
                 }
+
+                // Picked after another patch began to play: nothing is added to it (AUDIT-U2 item 2).
+                const auto firstPatch = session.getActivePatchId();
+                const auto stale = findPair (strip.blockTypeMenu (0));
+                const auto other = session.addPatch ("Pair elsewhere");
+                pumpUntil (engine, [&] { return ! session.isBuilding(); });
+                session.selectPatch (other);
+                pumpUntil (engine, [&] { return ! session.isBuilding() && engine.getChain()->getBlocks().size() == 4; });
+                const auto inOther = engine.getChain()->getBlocks().size();
+
+                if (stale.has_value() && stale->action != nullptr)
+                    stale->action();
+
+                pumpUntil (engine, [&] { return ! session.isBuilding(); });
+                expectEquals ((int) engine.getChain()->getBlocks().size(), (int) inOther, "the other patch untouched");
+                session.selectPatch (firstPatch);
+                pumpUntil (engine, [&]
+                {
+                    const auto& now = engine.getChain()->getBlocks();
+                    return ! session.isBuilding() && now.size() > 8 && now[7]->getTypeId() == StudioGateBlock::typeId;
+                });
+                expect (session.deletePatch (other));
             }
 
             window.removeChildComponent (&strip);
@@ -1342,6 +1369,58 @@ public:
         }
 
         engine.audioDeviceStopped();
+
+        beginTest ("The app: a patch rebuild with an X4 shown frees the old gate only after the views let go of it (AUDIT-U2 item 1)");
+        {
+            auto show = makeDefaultShow ("Gates");
+            BlockModel x4;
+            x4.id = "x4";
+            x4.type = StudioGateBlock::typeId;
+            show.patches[0].mainLane().blocks.push_back (x4);
+            const auto folder = temp.getChildFile ("App gates");
+            expect (ShowFolder::create (folder, show).wasOk());
+
+            AppSettings settings (temp.getChildFile ("App settings"));
+            settings.setLastShowFolder (folder);
+            const auto setup = boardDeviceSetup();
+            settings.setAudioDeviceState (&setup);
+
+            const auto pumpFor = [] (int ms)
+            {
+                const auto end = juce::Time::getMillisecondCounter() + (juce::uint32) ms;
+
+                while (juce::Time::getMillisecondCounter() < end)
+                    juce::MessageManager::getInstance()->runDispatchLoopUntil (10);
+            };
+
+            MainComponent main (settings, std::make_unique<BoardDeviceType>());
+            main.setBounds (0, 0, 1440, 900);
+            pumpFor (1500);
+
+            auto* chain = main.getChainStrip() != nullptr ? main.getChainStrip()->getChain() : nullptr;
+            int at = -1;
+
+            for (int i = 0; chain != nullptr && i < (int) chain->getBlocks().size(); ++i)
+                if (chain->getBlocks()[(size_t) i]->getTypeId() == StudioGateBlock::typeId)
+                    at = i;
+
+            expect (at >= 0, "the X4 plays");
+            expect (GateFeed::numFeeds() >= 1, "its tile holds a feed");
+            const auto outlived = GateFeed::numOutlivedGates();
+
+            // Rebuilds of the playing patch (the key: Guitar, Input, ...): some played out, then a quick
+            // run of them, so chains are swapped out and freed within a timer tick or two.
+            for (int i = 0; i < 12; ++i)
+            {
+                expect (main.getSession().setGateKey (at, (int) (i % 2 == 0 ? StudioGateBlock::Key::guitar : StudioGateBlock::Key::input), {}));
+                pumpFor (i < 3 ? 800 : 15 + 10 * (i % 4));
+            }
+
+            pumpFor (1500);
+
+            expectEquals (GateFeed::numOutlivedGates(), outlived, "no view touched a freed gate");
+            expect (main.getChainStrip()->getChain() != chain, "the strip holds the rebuilt chain");
+        }
     }
 };
 
