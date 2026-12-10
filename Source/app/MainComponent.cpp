@@ -2210,7 +2210,6 @@ void MainComponent::changeListenerCallback (juce::ChangeBroadcaster* source)
 void MainComponent::timerCallback()
 {
     watchAudioDevice();
-    engine.collectGarbage();
     session->syncWithAudio();   // cue or patch changed on the audio thread
 
     // Take the keyboard back (e.g. after a dialog closed), unless a dialog is open.
@@ -2242,6 +2241,11 @@ void MainComponent::timerCallback()
 
     if (blockPanel != nullptr)
         blockPanel->refresh();
+
+    // Free released chains only now, after the views above took the new chain:
+    // freed first, a view's last touch of its old block (a gate's feed, Listen)
+    // would land on freed memory (AUDIT-U2 item 1).
+    engine.collectGarbage();
 
     if (jackStage != nullptr)
     {

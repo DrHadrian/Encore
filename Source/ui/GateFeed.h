@@ -69,11 +69,17 @@ public:
     /** How many feeds exist (tests: none once no view shows a gate). */
     static int numFeeds();
 
+    /** Feeds that outlived their gate (the chain freed before the views let go of
+        it): a fault in the order of the UI's timer, which this counts and survives
+        instead of touching the freed gate. Tests: must stay 0 (AUDIT-U2 item 1). */
+    static int numOutlivedGates() noexcept;
+
     explicit GateFeed (GateBlock&);
     ~GateFeed();
 
 private:
     GateBlock& block;
+    juce::WeakReference<Block> blockAlive;   // cleared when the gate is freed (message thread)
     std::vector<Frame> ring;
     int start = 0, count = 0, viewers = 0;
     juce::uint32 generation = 0;

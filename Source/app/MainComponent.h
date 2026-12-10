@@ -117,6 +117,7 @@ public:
     AmpBuilderView* getAmpBuilder() noexcept { return ampBuilder.get(); }
     ChainStrip* getChainStrip() noexcept { return chainStrip.get(); }
     BlockPanel* getBlockPanel() noexcept { return blockPanel.get(); }
+    ShowSession& getSession() noexcept { return *session; }   // tests: edits as the views make them
     void setMixerOpen (bool);
     kit::PaneTab& getMixerTab() noexcept { return mixerTab; }
     InputSummary& getInputSummary() noexcept { return inputSummary; }

@@ -53,7 +53,14 @@ namespace
     };
 }
 
-GateFeed::GateFeed (GateBlock& gate) : block (gate), ring ((size_t) ringFrames)
+namespace
+{
+    int outlivedGates = 0;   // message thread
+}
+
+int GateFeed::numOutlivedGates() noexcept { return outlivedGates; }
+
+GateFeed::GateFeed (GateBlock& gate) : block (gate), blockAlive (&gate), ring ((size_t) ringFrames)
 {
     // Frames waiting from before (an earlier view) are old: start clean.
     Frame stale;
@@ -65,7 +72,10 @@ GateFeed::GateFeed (GateBlock& gate) : block (gate), ring ((size_t) ringFrames)
 
 GateFeed::~GateFeed()
 {
-    block.setDisplayActive (false);
+    if (blockAlive != nullptr)
+        block.setDisplayActive (false);
+    else
+        ++outlivedGates;   // never touch a freed gate
 }
 
 const GateFeed::Frame& GateFeed::at (int fromOldest) const noexcept
@@ -81,6 +91,9 @@ const GateFeed::Frame& GateFeed::at (int fromOldest) const noexcept
 void GateFeed::pump() noexcept
 {
     JUCE_ASSERT_MESSAGE_THREAD
+
+    if (blockAlive == nullptr)
+        return;   // its gate was freed: the view goes with the next chain swap
 
     Frame frame;
     bool any = false;
