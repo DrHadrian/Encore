@@ -58,6 +58,19 @@ namespace
 
         return sum / (3.0 * area.getWidth() * area.getHeight());
     }
+    template <typename T>
+    T* findChildOfType (juce::Component& root)
+    {
+        if (auto* t = dynamic_cast<T*> (&root))
+            return t;
+
+        for (auto* child : root.getChildren())
+            if (auto* found = findChildOfType<T> (*child))
+                return found;
+
+        return nullptr;
+    }
+
     juce::StringArray menuTexts (const juce::PopupMenu& menu)
     {
         juce::StringArray texts;
@@ -1373,10 +1386,14 @@ public:
         beginTest ("The app: a patch rebuild with an X4 shown frees the old gate only after the views let go of it (AUDIT-U2 item 1)");
         {
             auto show = makeDefaultShow ("Gates");
-            BlockModel x4;
+            BlockModel s2, x4;
+            s2.id = "s2";
+            s2.type = PedalGateBlock::typeId;
             x4.id = "x4";
             x4.type = StudioGateBlock::typeId;
-            show.patches[0].mainLane().blocks.push_back (x4);
+            auto& blocksInShow = show.patches[0].mainLane().blocks;
+            blocksInShow.insert (blocksInShow.begin(), s2);   // a leader for the X4 to link to
+            blocksInShow.push_back (x4);
             const auto folder = temp.getChildFile ("App gates");
             expect (ShowFolder::create (folder, show).wasOk());
 
@@ -1405,14 +1422,25 @@ public:
                     at = i;
 
             expect (at >= 0, "the X4 plays");
-            expect (GateFeed::numFeeds() >= 1, "its tile holds a feed");
-            const auto outlived = GateFeed::numOutlivedGates();
 
-            // Rebuilds of the playing patch (the key: Guitar, Input, ...): some played out, then a quick
-            // run of them, so chains are swapped out and freed within a timer tick or two.
+            // The X4 shown twice: its chain tile and, selected, its block stage's display.
+            main.getChainStrip()->selectBlock (at);
+            pumpFor (500);
+            expect (dynamic_cast<StudioGateStage*> (findChildOfType<StudioGateStage> (main)) != nullptr, "the X4's block stage is shown");
+            expect (GateFeed::numFeeds() >= 1, "the tile and the display read a feed");
+            const auto outlived = GateFeed::numOutlivedGates();
+            const auto leaderId = main.getSession().getBlockId (0);
+
+            // Rebuilds of the playing patch through linkGate (linked, unlinked, ...) and the key: some
+            // played out, then a quick run, so chains are swapped out and freed within a tick or two.
+            // The timer's order frees the old chain only after the tile and the stage let go of it.
             for (int i = 0; i < 12; ++i)
             {
-                expect (main.getSession().setGateKey (at, (int) (i % 2 == 0 ? StudioGateBlock::Key::guitar : StudioGateBlock::Key::input), {}));
+                if (i % 3 == 2)
+                    expect (main.getSession().setGateKey (at, (int) (i % 2 == 0 ? StudioGateBlock::Key::guitar : StudioGateBlock::Key::input), {}));
+                else
+                    expect (main.getSession().linkGate (at, i % 3 == 0 ? leaderId : juce::String()), "link " + juce::String (i));
+
                 pumpFor (i < 3 ? 800 : 15 + 10 * (i % 4));
             }
 
